@@ -179,12 +179,12 @@ class DownloadController:
         """Células de uma linha da tabela (ordem = ``_DOWNLOAD_COLUMNS``)."""
         status_icon = {
             DownloadStatus.PENDING: "⏳",
-            DownloadStatus.RUNNING: "⬇️",
+            DownloadStatus.RUNNING: "⬇︎",
             DownloadStatus.VALIDATING: "🔎",
             DownloadStatus.COMPLETED: "✅",
             DownloadStatus.FAILED: "❌",
             DownloadStatus.CANCELLED: "🚫",
-            DownloadStatus.INTERRUPTED: "⏸️",
+            DownloadStatus.INTERRUPTED: "⏸︎",
         }.get(task.status, "?")
         # Q2(a)/R8: o desfecho qualificado tem coluna própria — o que
         # veio do disco (arquivo já existente) não se confunde com o

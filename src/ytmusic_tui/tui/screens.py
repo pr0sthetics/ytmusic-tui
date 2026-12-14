@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 from typing import Any, cast
 
+from textual import events
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
@@ -143,7 +144,7 @@ class MainScreen(
     BINDINGS = [
         Binding("ctrl+q", "quit", "Sair"),
         Binding("ctrl+s", "search", "Buscar"),
-        Binding("space", "play_pause", "Play/Pause"),
+        Binding("space", "play_pause", "Tocar/Pausar"),
         Binding("right", "next", "Próxima"),
         Binding("left", "previous_or_back", "Anterior"),
         Binding("comma", "seek_backward", "Voltar 5s"),
@@ -153,7 +154,7 @@ class MainScreen(
         Binding("m", "mute", "Mudo"),
         Binding("x", "stop", "Parar"),
         Binding("f", "show_queue", "Fila"),
-        Binding("s", "toggle_shuffle", "Shuffle"),
+        Binding("s", "toggle_shuffle", "Aleatório"),
         Binding("R", "cycle_repeat", "Repetir"),
         Binding("ctrl+d", "download", "Baixar", priority=True),
         Binding("l", "like", "Curtir"),
@@ -231,7 +232,7 @@ class MainScreen(
                         id="album-message",
                     )
                     yield Button(
-                        "⬇ Baixar álbum inteiro (a)", id="btn-download-album", variant="primary"
+                        "⬇︎ Baixar álbum inteiro (a)", id="btn-download-album", variant="primary"
                     )
                     yield SongListView(id="album-songs")
 
@@ -274,7 +275,7 @@ class MainScreen(
                         yield Static("", id="theme-preview")
                 yield Static(THEMES_FOOTER, id="themes-footer")
 
-            with TabPane("⚙️ Config", id="tab-settings"):  # noqa: SIM117 (compose Textual)
+            with TabPane("⚙︎ Config", id="tab-settings"):  # noqa: SIM117 (compose Textual)
                 with Vertical(id="settings-content"):
                     yield Static("[b]Configurações[/b]", classes="section-title")
                     with Collapsible(title="Conta", collapsed=False):
@@ -380,6 +381,25 @@ class MainScreen(
         # Reconciliação de arquivos/temporários (§5.3/T03), fora do loop:
         # avisa por toast só quando há o que reportar.
         self.start_reconciliation()
+
+    def on_resize(self, event: events.Resize) -> None:
+        """Marca a tela como compacta em terminais pequenos (via CSS).
+
+        Sem media query no CSS do Textual, o limiar fica aqui — mesmo
+        padrão de ``NowPlayingBar.on_resize``. Em 90×30 ou mais nenhuma
+        classe entra e o layout é exatamente o atual; abaixo disso:
+
+        - ``themes-compact`` (< 30 linhas): em 80×24 a prévia precisa de
+          ~15 linhas e o painel só expõe 8 (altura ``1fr`` menos borda,
+          padding e as margens de título/corpo/rodapé) — o CSS compacto
+          tira esse chrome da aba Temas para a prévia caber sem scroll.
+        - ``tabs-compact`` (< 90 colunas): as abas visíveis somam 85
+          células com o padding atual e a barra de abas rola, clipando a
+          primeira ("Playlists" → "laylists"); o CSS compacto reduz o
+          padding das abas para a barra caber em 80 colunas.
+        """
+        self.set_class(event.size.height < 30, "themes-compact")
+        self.set_class(event.size.width < 90, "tabs-compact")
 
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
         """Atualiza o conteúdo da aba ao ser ativada."""

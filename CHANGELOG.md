@@ -25,6 +25,20 @@ e o projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/).
 - **Configuração `theme`:** documentada no `config.example.toml`; nome
   vazio ou desconhecido cai no padrão sem impedir a abertura da TUI.
 
+### Corrigido
+
+- **Performance em idle:** a barra de progresso passou a ser determinada
+  — fim da animação indeterminada a 15 fps em idle — e os relógios
+  (tempo atual/total) só redesenham quando o segundo exibido muda,
+  sem repaint redundante.
+- **Glifos com VS15:** a lista de temas, os ícones de download e as
+  mensagens usam VS15 (apresentação de texto) em vez de VS16,
+  corrigindo o deslocamento de 1 célula na prévia da aba Temas em
+  terminais como GNOME Terminal/VTE.
+- **Amostra da prévia de tema:** sem glifos geométricos ambíguos
+  (▶/▰▱ substituídos por texto/box-drawing), evitando larguras
+  inconsistentes entre terminais.
+
 ## [0.4.0] - 2026-10-27
 
 ### Adicionado

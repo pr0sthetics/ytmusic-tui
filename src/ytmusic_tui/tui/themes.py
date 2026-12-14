@@ -106,7 +106,8 @@ CUSTOM_THEMES: dict[str, Theme] = {
         panel="#363646",
         success="#98bb6c",
         warning="#e6c384",
-        error="#e82424",
+        # Escurecida de #e82424: contraste vs surface 3.17 -> >=4.5.
+        error="#ef6565",
         dark=True,
         variables=_variables("#1f1f28", "#7e9cd8", "#ffa066"),
     ),
@@ -121,7 +122,8 @@ CUSTOM_THEMES: dict[str, Theme] = {
         panel="#3d484d",
         success="#a7c080",
         warning="#dbbc7f",
-        error="#e67e80",
+        # Clareada de #e67e80: contraste vs surface 3.95 -> >=4.5.
+        error="#e99092",
         dark=True,
         variables=_variables("#2d353b", "#a7c080", "#d699b6"),
     ),
@@ -151,7 +153,8 @@ CUSTOM_THEMES: dict[str, Theme] = {
         panel="#29394f",
         success="#81b29a",
         warning="#dbc074",
-        error="#c94f6d",
+        # Clareada de #c94f6d: contraste vs surface 3.16 -> >=4.5.
+        error="#d5788f",
         dark=True,
         variables=_variables("#192330", "#719cd6", "#63cdcf"),
     ),
@@ -166,24 +169,27 @@ CUSTOM_THEMES: dict[str, Theme] = {
         panel="#3e3b40",
         success="#a9dc76",
         warning="#ffd866",
-        error="#ff6188",
+        # Clareada de #ff6188: contraste vs surface 4.41 -> >=4.5.
+        error="#ff658b",
         dark=True,
         variables=_variables("#2d2a2e", "#78dce8", "#ffd866"),
     ),
     "gruvbox-light": Theme(
         name="gruvbox-light",
-        primary="#458588",
+        # primary/success/warning/error escurecidos de
+        # #458588/#79740e/#b57614/#cc241d: contraste vs bg/surface <4.5.
+        primary="#3a6f72",
         secondary="#b16286",
         accent="#d79921",
         foreground="#3c3836",
         background="#fbf1c7",
         surface="#f2e5bc",
         panel="#ebdbb2",
-        success="#79740e",
-        warning="#b57614",
-        error="#cc241d",
+        success="#6e690d",
+        warning="#8e5c10",
+        error="#c7231c",
         dark=False,
-        variables=_variables("#fbf1c7", "#458588", "#d79921"),
+        variables=_variables("#fbf1c7", "#3a6f72", "#d79921"),
     ),
 }
 
@@ -384,7 +390,11 @@ def theme_definition(key: str) -> Theme | None:
 def theme_label(info: ThemeInfo, *, active: bool = False) -> str:
     """Rótulo da lista: três amostras de cor, ícone e marcador do salvo."""
     swatches = "".join(f"[{color}]●[/]" for color in info.swatches)
-    icon = "🌙" if info.dark else "☀️"
+    # ☀︎ com VS15 (apresentação de texto, largura 1): com VS16 (emoji) o
+    # Textual conta 2 células, mas o emulador (VTE/fonte) desenha em 1 — o
+    # driver erra a posição do cursor e o texto seguinte na mesma linha
+    # física (a prévia, ao lado da lista) nasce 1 célula deslocado.
+    icon = "🌙" if info.dark else "☀︎"
     marker = "  ✓" if active else ""
     return f"{swatches}  {icon} {info.label}{marker}"
 
@@ -409,7 +419,19 @@ def render_theme_preview(info: ThemeInfo) -> Text:
         colors.background.hex if colors.background else ("#000000" if info.dark else "#ffffff")
     )
     surface = colors.surface.hex if colors.surface else background
-    muted = colors.foreground.with_alpha(0.65).hex6 if colors.foreground else foreground
+    # ``with_alpha(0.65).hex6`` descartaria o alfa (hex6 é só RGB) e a prévia
+    # pintaria os textos secundários com o foreground cheio. Esmaecer de
+    # verdade é misturar foreground com background por canal (65%/35%).
+    if colors.foreground and colors.background:
+        fg_r, fg_g, fg_b = colors.foreground.rgb
+        bg_r, bg_g, bg_b = colors.background.rgb
+        muted = (
+            f"#{round(fg_r * 0.65 + bg_r * 0.35):02X}"
+            f"{round(fg_g * 0.65 + bg_g * 0.35):02X}"
+            f"{round(fg_b * 0.65 + bg_b * 0.35):02X}"
+        )
+    else:
+        muted = foreground
     secondary = colors.secondary.hex if colors.secondary else primary
     accent = colors.accent.hex if colors.accent else primary
     success = colors.success.hex if colors.success else primary
@@ -433,11 +455,15 @@ def render_theme_preview(info: ThemeInfo) -> Text:
     text.append("   ", style=f"on {background}")
 
     text.append("\n\n")
-    text.append("▶ Título da faixa", style=f"bold {primary}")
+    # Sem glifos geométricos (▶, ▰/▱) nesta amostra: a largura que o Rich
+    # calcula para eles nem sempre é a que o emulador usa (VTE/fontes de
+    # símbolo divergem), e a linha seguinte nasce deslocada no terminal.
+    # Box-drawing (━/─) é largura 1 em qualquer terminal.
+    text.append("Título da faixa", style=f"bold {primary}")
     text.append("\n")
     text.append("Artista · Álbum", style=muted)
     text.append("\n")
-    text.append("▰▰▰▰▰▰▱▱▱▱", style=primary)
+    text.append("━━━━━━────", style=primary)
     text.append("  2:31 / 4:12", style=muted)
     text.append("\n\n")
     text.append("  Salvar  ", style=f"bold {background} on {primary}")
@@ -445,7 +471,9 @@ def render_theme_preview(info: ThemeInfo) -> Text:
     text.append("\n\n")
     text.append("✓ ", style=success)
     text.append("Download concluído", style=foreground)
-    text.append("   ⚠ ", style=warning)
+    # ⚠︎ com VS15: apresentação de texto (largura 1), não o emoji largo
+    # que alguns emuladores escolhem para U+26A0.
+    text.append("   \u26a0\ufe0e ", style=warning)
     text.append("Aviso", style=foreground)
     text.append("   ✕ ", style=error)
     text.append("Erro", style=foreground)

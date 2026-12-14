@@ -1,7 +1,7 @@
 """Diagnóstico de versões das dependências críticas (T10-R5).
 
 O app informa a versão INSTALADA × TESTADA de ``ytmusicapi`` e ``yt-dlp`` e
-orienta atualizar quando apropriado (a aba ⚙️ Config mostra o bloco). A
+orienta atualizar quando apropriado (a aba ⚙︎ Config mostra o bloco). A
 "testada" é a versão que o ``uv.lock`` instala no CI (``uv sync --locked``):
 um teste unitário amarra as duas pontas — subir o lock (Dependabot) sem
 confirmar a versão aqui deixa o CI vermelho até alguém atualizar a constante
