@@ -22,6 +22,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import tempfile
 import threading
 import time
@@ -53,6 +54,15 @@ MAX_CACHE_BYTES = 20 * 1024 * 1024
 #: Versão do envelope: subir quando o formato do payload mudar.
 ENVELOPE_VERSION = 1
 
+#: Escopos de cache — allowlist do ``_path``. Os chamadores em
+#: ``api/__init__.py`` usam só estes três (busca, álbum, artista), sempre
+#: com chave de ``cache_key``; qualquer outro valor é erro de programação
+#: e nunca deve virar nome de arquivo (``../``/separadores escapariam).
+SCOPES = frozenset({"search", "album", "artist"})
+
+#: Formato de ``cache_key``: SHA-256 truncada (32 hex minúsculos).
+KEY_PATTERN = re.compile(r"[0-9a-f]{32}")
+
 
 def cache_key(*parts: object) -> str:
     """Chave estável (SHA-256 truncada) para os argumentos da consulta."""
@@ -73,7 +83,7 @@ class ResponseCache:
         clock: Callable[[], float] = time.time,
     ) -> None:
         self._root = root
-        self._ttl = {"search": ttl_search, "album": ttl_album}
+        self._ttl = {"search": ttl_search, "album": ttl_album, "artist": ttl_album}
         self._max_bytes = max_bytes
         self._clock = clock
         self._lock = threading.Lock()
@@ -105,7 +115,25 @@ class ResponseCache:
             logger.debug("cache de versão antiga ignorado (%s)", path)
             return None
 
+        # Payload legítimo é sempre dict (``JsonPayload`` dos modelos):
+        # lista/string/número é corrupção — miss + descarte, em vez de
+        # devolver algo que ``from_payload`` explodiria com AttributeError.
+        if not isinstance(payload, dict):
+            logger.warning(
+                "cache com payload inesperado removido (%s): %s",
+                path,
+                type(payload).__name__,
+            )
+            self._discard(path)
+            return None
+
         age = self._clock() - cached_at
+        if age < 0:
+            # cached_at no futuro (relógio do sistema voltou, arquivo
+            # adulterado): nunca servir; mesmo caminho da corrupção.
+            logger.warning("cache com cached_at no futuro removido (%s, %.0fs)", path, age)
+            self._discard(path)
+            return None
         if age > self._ttl_for(scope):
             logger.debug("cache expirado (%s, %.0fs)", path, age)
             self._discard(path)
@@ -116,7 +144,11 @@ class ResponseCache:
     # ===== escrita =====
 
     def put(self, scope: str, key: str, payload: Any) -> None:
-        """Grava o payload de forma atômica (best-effort: nunca levanta)."""
+        """Grava o payload de forma atômica (best-effort: falha de disco vira warning).
+
+        Escopo/chave inválidos são erro de programação do chamador e
+        levantam ``ValueError`` (via ``_path``), como no ``get``.
+        """
         path = self._path(scope, key)
         try:
             data = json.dumps(
@@ -155,6 +187,10 @@ class ResponseCache:
         return self._ttl.get(scope, 0.0)
 
     def _path(self, scope: str, key: str) -> Path:
+        if scope not in SCOPES:
+            raise ValueError(f"escopo de cache inválido: {scope!r}")
+        if not isinstance(key, str) or KEY_PATTERN.fullmatch(key) is None:
+            raise ValueError(f"chave de cache inválida: {key!r}")
         return self._root / f"{scope}-{key}.json"
 
     def _discard(self, path: Path) -> None:

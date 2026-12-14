@@ -17,7 +17,8 @@ import pytest
 import ytmusic_tui
 import ytmusic_tui.api as api_module
 from ytmusic_tui.api import SearchResult, YTMusicAPI
-from ytmusic_tui.api.models import Album, AlbumDetail, Track
+from ytmusic_tui.api.cache import cache_key
+from ytmusic_tui.api.models import Album, AlbumDetail, ArtistDetail, Track
 from ytmusic_tui.errors import InvalidResponseError
 from ytmusic_tui.urls import watch_url
 
@@ -193,11 +194,13 @@ def test_get_stream_url_delega_para_o_modulo_folha():
 
 
 def test_metodos_sem_consumidor_removidos():
-    """Q-A: os 8 métodos mortos saíram da superfície pública (T10-R1)."""
+    """Q-A: os métodos mortos saíram da superfície pública (T10-R1).
+
+    ``get_artist`` voltou à API: a página de artista do app desktop o consome.
+    """
     for name in (
         "search",
         "get_song",
-        "get_artist",
         "get_playlist",
         "get_watch_playlist",
         "get_home",
@@ -269,6 +272,305 @@ def test_get_album_rejects_non_dict(monkeypatch):
 
     with pytest.raises(InvalidResponseError, match="esperado dict, recebido list"):
         api.get_album("MPREb-x")
+
+
+# ===== Artista: get_artist / find_artist_id / find_album_id =====
+
+
+class _MemoryCache:
+    """Cache em memória: ``get_artist`` sem tocar disco nem ``settings``."""
+
+    def __init__(self, initial=None):
+        self.store = dict(initial or {})
+        self.puts = []
+
+    def get(self, scope, key):
+        return self.store.get((scope, key))
+
+    def put(self, scope, key, payload):
+        self.puts.append((scope, key, payload))
+        self.store[(scope, key)] = payload
+
+
+class _FakeArtistClient:
+    """Transporte falso controlável (busca/watch/artista), sempre sem rede."""
+
+    def __init__(self, *, search_results=(), watch_raw=None, artist_raw=None):
+        self._search_results = search_results
+        self._watch_raw = watch_raw
+        self._artist_raw = artist_raw
+        self.search_calls = []
+        self.watch_calls = []
+        self.artist_calls = []
+
+    def search(self, query, filter=None, limit=None, ignore_spelling=False):
+        self.search_calls.append((query, filter, limit))
+        return self._search_results
+
+    def get_watch_playlist(self, videoId=None, radio=False, limit=25):
+        self.watch_calls.append((videoId, radio, limit))
+        return self._watch_raw
+
+    def get_artist(self, browse_id):
+        self.artist_calls.append(browse_id)
+        return self._artist_raw
+
+
+def _api_with_artist_client(monkeypatch, client, cache=None):
+    """``YTMusicAPI`` ligada à instância falsa única (nenhum cliente real)."""
+    monkeypatch.setattr(api_module, "YTMusic", lambda *args, **kwargs: client)
+    api = YTMusicAPI(cache=cache, sleep=lambda _seconds: None)
+    assert api.initialize() is True
+    return api
+
+
+def _artist_raw(albums=(), singles=()):
+    """``get_artist`` cru mínimo, com as listas parametrizáveis."""
+    return {
+        "channelId": "UC9",
+        "name": "Artista",
+        "albums": {"results": list(albums)},
+        "singles": {"results": list(singles)},
+    }
+
+
+def _watch_with_artist(artist_id="UC9"):
+    """Watch playlist crua com o canal do artista na primeira faixa."""
+    return {"tracks": [{"videoId": "vid1", "artists": [{"name": "Artista", "id": artist_id}]}]}
+
+
+def test_get_artist_returns_typed_detail(monkeypatch):
+    """get_artist devolve ArtistDetail tipado e grava o payload no cache."""
+    client = _FakeArtistClient(
+        artist_raw={
+            "channelId": "UC1",
+            "name": "Artista X",
+            "subscribers": "10 mi",
+            "description": "Desc",
+            "songs": {"results": [{"videoId": "v1", "title": "Popular", "artist": "Artista X"}]},
+            "albums": {
+                "results": [
+                    {"browseId": "MPREb1", "title": "Álbum Y", "year": "2019", "type": "Album"}
+                ]
+            },
+        }
+    )
+    cache = _MemoryCache()
+    api = _api_with_artist_client(monkeypatch, client, cache=cache)
+
+    detail = api.get_artist("UC1")
+
+    assert isinstance(detail, ArtistDetail)
+    assert detail.browse_id == "UC1"
+    assert detail.name == "Artista X"
+    assert [t.video_id for t in detail.tracks] == ["v1"]
+    assert [a.browse_id for a in detail.albums] == ["MPREb1"]
+    assert client.artist_calls == ["UC1"]
+    assert cache.puts == [("artist", cache_key("UC1"), detail.to_payload())]
+
+
+def test_get_artist_usa_cache_e_nao_chama_transporte_no_hit(monkeypatch):
+    """Cache hit do artista devolve o modelo sem tocar no transporte."""
+    cached = ArtistDetail(
+        browse_id="UC1",
+        name="Em cache",
+        tracks=(Track(video_id="v1", title="T"),),
+    )
+    cache = _MemoryCache({("artist", cache_key("UC1")): cached.to_payload()})
+    # artist_raw=None explodiria no adaptador se o transporte fosse chamado.
+    client = _FakeArtistClient(artist_raw=None)
+    api = _api_with_artist_client(monkeypatch, client, cache=cache)
+
+    assert api.get_artist("UC1") == cached
+    assert client.artist_calls == []
+    assert cache.puts == []
+
+
+def test_get_artist_cacheia_primeira_chamada_e_reusa_na_segunda(monkeypatch):
+    """Miss grava no cache; a segunda chamada pelo mesmo id não vai à rede."""
+    client = _FakeArtistClient(artist_raw=_artist_raw())
+    cache = _MemoryCache()
+    api = _api_with_artist_client(monkeypatch, client, cache=cache)
+
+    first = api.get_artist("UC9")
+    second = api.get_artist("UC9")
+
+    assert second == first
+    assert client.artist_calls == ["UC9"]
+    assert len(cache.puts) == 1
+
+    api.get_artist("UC-outro")
+    assert client.artist_calls == ["UC9", "UC-outro"]  # id novo = transporte
+
+
+def test_get_artist_rejects_non_dict(monkeypatch):
+    """get_artist fora do contrato (lista) → InvalidResponseError."""
+    client = _FakeArtistClient(artist_raw=[{"channelId": "UC1"}])
+    api = _api_with_artist_client(monkeypatch, client, cache=_MemoryCache())
+
+    with pytest.raises(InvalidResponseError, match="esperado dict, recebido list"):
+        api.get_artist("UC1")
+
+
+def test_find_artist_id_devolve_id_do_primeiro_artista(monkeypatch):
+    """O canal vem do 1º artista da 1ª faixa da watch playlist (limit=1)."""
+    client = _FakeArtistClient(
+        watch_raw={
+            "tracks": [
+                {
+                    "videoId": "vid1",
+                    "artists": [
+                        {"name": "Artista", "id": "UC9"},
+                        {"name": "Outro", "id": "UCx"},
+                    ],
+                }
+            ]
+        }
+    )
+    api = _api_with_artist_client(monkeypatch, client, cache=_MemoryCache())
+
+    assert api.find_artist_id("vid1") == "UC9"
+    assert client.watch_calls == [("vid1", False, 1)]
+
+
+@pytest.mark.parametrize(
+    "raw, snippet",
+    [
+        ({}, "faixa sem artista associado"),
+        ({"tracks": []}, "faixa sem artista associado"),
+        ({"tracks": [{"videoId": "v1"}]}, "faixa sem artista associado"),
+        ({"tracks": [{"artists": []}]}, "faixa sem artista associado"),
+        ({"tracks": "x"}, "faixa sem artista associado"),
+        (None, "faixa sem artista associado"),
+        ({"tracks": [{"artists": [{"name": "Artista"}]}]}, "artista sem id de canal"),
+        ({"tracks": [{"artists": [{"id": ""}]}]}, "artista sem id de canal"),
+        ({"tracks": [{"artists": [{"id": 123}]}]}, "artista sem id de canal"),
+    ],
+    ids=[
+        "sem-tracks",
+        "tracks-vazio",
+        "sem-artists",
+        "artists-vazio",
+        "tracks-nao-lista",
+        "raw-none",
+        "sem-id",
+        "id-vazio",
+        "id-int",
+    ],
+)
+def test_find_artist_id_resposta_invalida_levanta(monkeypatch, raw, snippet):
+    """Watch sem artista/canal não inventa id: levanta InvalidResponseError."""
+    client = _FakeArtistClient(watch_raw=raw)
+    api = _api_with_artist_client(monkeypatch, client, cache=_MemoryCache())
+
+    with pytest.raises(InvalidResponseError, match=re.escape(snippet)):
+        api.find_artist_id("vid1")
+
+
+def test_find_album_id_match_exato_normalizado_na_busca(monkeypatch):
+    """Busca por álbuns: só o título exatamente igual (caixa/espaço fora)."""
+    client = _FakeArtistClient(
+        search_results=[
+            {"browseId": "MPREb-remaster", "title": "Meu Álbum (Remaster)"},  # não exato
+            {"browseId": "MPREb-sem-titulo", "title": 5},  # título inválido: pula
+            "lixo",  # não-dict: pula
+            {"browseId": "", "title": "Meu Álbum"},  # sem id: pula
+            {"title": "Meu Álbum"},  # sem browseId: pula
+            {"browseId": 123, "title": "Meu Álbum"},  # id não-str: pula
+            {"browseId": "MPREb9", "title": "  meu   ÁLBUM "},  # casa normalizado
+            {"browseId": "MPREb-tarde", "title": "Meu Álbum"},  # 1º match vence
+        ]
+    )
+    api = _api_with_artist_client(monkeypatch, client, cache=_MemoryCache())
+
+    assert api.find_album_id("Meu Álbum", artist="Artista X") == "MPREb9"
+    assert client.search_calls == [("Meu Álbum Artista X", "albums", 10)]
+    assert client.watch_calls == []  # match na busca dispensa o fallback
+    assert client.artist_calls == []
+
+
+@pytest.mark.parametrize(
+    "search_results",
+    [
+        # Só parecidos (sufixo a mais, acento a menos) não contam como match.
+        [
+            {"browseId": "b1", "title": "Outro Álbum"},
+            {"browseId": "b2", "title": "Meu Álbum Deluxe"},
+            {"browseId": "b3", "title": "Meu Album"},
+        ],
+        [],
+        {"browseId": "b1", "title": "Meu Álbum"},  # forma não-lista: ignorada
+        None,
+    ],
+    ids=["so-parecidos", "lista-vazia", "dict-nao-lista", "none"],
+)
+def test_find_album_id_sem_match_devolve_vazio_sem_video_id(monkeypatch, search_results):
+    """Sem correspondência exata (e sem video_id p/ fallback) → ""."""
+    client = _FakeArtistClient(search_results=search_results)
+    api = _api_with_artist_client(monkeypatch, client, cache=_MemoryCache())
+
+    assert api.find_album_id("Meu Álbum") == ""
+    assert client.search_calls == [("Meu Álbum", "albums", 10)]
+    assert client.watch_calls == []
+    assert client.artist_calls == []
+
+
+def test_find_album_id_nome_vazio_devolve_vazio_sem_rede(monkeypatch):
+    """Nome vazio/só espaços não consulta nada e devolve ""."""
+    client = _FakeArtistClient(search_results=[{"browseId": "b1", "title": "Meu Álbum"}])
+    api = _api_with_artist_client(monkeypatch, client, cache=_MemoryCache())
+
+    assert api.find_album_id("") == ""
+    assert api.find_album_id("   ") == ""
+    assert client.search_calls == []
+
+
+@pytest.mark.parametrize(
+    "albums, singles, expected",
+    [
+        (
+            [{"browseId": "MPREb-art", "title": "Meu Álbum", "year": "2019", "type": "Album"}],
+            [],
+            "MPREb-art",
+        ),
+        (
+            [],
+            [{"browseId": "MPREb-single", "title": "Meu Álbum", "year": "2020", "type": "Single"}],
+            "MPREb-single",
+        ),
+    ],
+    ids=["nos-albuns", "nos-singles"],
+)
+def test_find_album_id_fallback_nos_albuns_do_artista(monkeypatch, albums, singles, expected):
+    """Sem match na busca, o fallback procura nos álbuns+singles do artista."""
+    client = _FakeArtistClient(
+        search_results=[{"browseId": "MPREb-x", "title": "Outro Álbum"}],
+        watch_raw=_watch_with_artist("UC9"),
+        artist_raw=_artist_raw(albums=albums, singles=singles),
+    )
+    api = _api_with_artist_client(monkeypatch, client, cache=_MemoryCache())
+
+    # Caixa diferente no pedido: a comparação do fallback também normaliza.
+    assert api.find_album_id("meu álbum", artist="Artista", video_id="vid1") == expected
+    assert client.search_calls == [("meu álbum Artista", "albums", 10)]
+    assert client.watch_calls == [("vid1", False, 1)]
+    assert client.artist_calls == ["UC9"]
+
+
+def test_find_album_id_fallback_sem_match_devolve_vazio(monkeypatch):
+    """Fallback tentado (watch+artista) sem o título no artista → ""."""
+    client = _FakeArtistClient(
+        search_results=[],
+        watch_raw=_watch_with_artist("UC9"),
+        artist_raw=_artist_raw(
+            albums=[{"browseId": "b1", "title": "Outro Álbum", "year": "2019", "type": "Album"}]
+        ),
+    )
+    api = _api_with_artist_client(monkeypatch, client, cache=_MemoryCache())
+
+    assert api.find_album_id("Meu Álbum", video_id="vid1") == ""
+    assert client.watch_calls == [("vid1", False, 1)]
+    assert client.artist_calls == ["UC9"]
 
 
 # ===== fronteira "nada de ytmusicapi acima de api/" (R1; A5) =====
