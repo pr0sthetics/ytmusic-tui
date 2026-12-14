@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select
 
+from ytmusic_tui.download.pipeline import PathEscapeError
 from ytmusic_tui.library.database import DatabaseManager
 from ytmusic_tui.library.models import Album, Playlist, PlaylistTrack, Track, TrackSource
 from ytmusic_tui.library.service import LibraryService
@@ -480,6 +481,82 @@ def test_library_album_distingue_baixada_de_enfileirada(library_service, tmp_pat
     )
     assert (entry.track_count, entry.downloaded_count, entry.pending_count) == (1, 1, 0)
     assert entry.missing_count == 0
+
+
+def test_update_track_file_rejects_path_outside_download_dir(library_service, tmp_path):
+    """Fora do download_dir: PathEscapeError (padrão resolve_within) e nada grava."""
+    track_id = library_service.ensure_track(source_id="VIDESC", title="Escapada")
+    assert track_id is not None
+    download_dir = tmp_path / "musicas"
+    download_dir.mkdir()
+    outside = tmp_path / "fora.mp3"
+    outside.write_bytes(b"audio")
+
+    with pytest.raises(PathEscapeError, match="fora de download_dir"):
+        library_service.update_track_file(
+            track_id, outside, 5, "mp3", 320, download_dir=download_dir
+        )
+
+    track = library_service.get_track_by_source_id("VIDESC")
+    assert track is not None
+    assert track.local_path is None
+    assert track.is_downloaded is False
+
+    # Dentro do download_dir grava normalmente.
+    media = download_dir / "dentro.mp3"
+    media.write_bytes(b"audio")
+    library_service.update_track_file(track_id, media, 5, "mp3", 320, download_dir=download_dir)
+
+    track = library_service.get_track_by_source_id("VIDESC")
+    assert track is not None and track.local_path == str(media)
+
+
+def test_search_escapes_like_wildcards(library_service):
+    """%, _ e \\ da consulta são literais na busca (ilike com escape explícito)."""
+    with library_service.db.session() as session:
+        percent_band = library_service.get_or_create_artist(
+            session, "UCPC", "100% Banda", TrackSource.YOUTUBE_MUSIC
+        )
+        plain_band = library_service.get_or_create_artist(
+            session, "UCPL", "Banda Simples", TrackSource.YOUTUBE_MUSIC
+        )
+        library_service.get_or_create_artist(session, "UCUS", "A_Banda", TrackSource.YOUTUBE_MUSIC)
+        library_service.get_or_create_artist(session, "UCXB", "AXBanda", TrackSource.YOUTUBE_MUSIC)
+        library_service.get_or_create_album(
+            session, "ALBPC", "100% Álbum", TrackSource.YOUTUBE_MUSIC
+        )
+        library_service.get_or_create_album(
+            session, "ALBP1", "1000 Álbum", TrackSource.YOUTUBE_MUSIC
+        )
+        cases = [
+            ("VIDPC1", "100% Legal", plain_band),
+            ("VIDPC2", "1000 Legal", plain_band),
+            ("VIDPC3", "Sem Percentual", percent_band),
+            ("VIDUS1", "A_B", plain_band),
+            ("VIDUS2", "AXB", plain_band),
+            ("VIDBS1", "Barra\\Diagonal", plain_band),
+        ]
+        for source_id, title, artist in cases:
+            track = library_service.get_or_create_track(
+                session, source_id, title, TrackSource.YOUTUBE_MUSIC
+            )
+            library_service.link_track_artist(session, track, artist)
+
+    # "%": sem escape, "100%" casaria também "1000 Legal".
+    by_percent = {track.source_id for track in library_service.search_tracks("100%")}
+    assert by_percent == {"VIDPC1", "VIDPC3"}  # VIDPC3 casa pelo artista "100% Banda"
+
+    # "_": sem escape, "A_B" casaria também "AXB".
+    assert [track.title for track in library_service.search_tracks("A_B")] == ["A_B"]
+
+    # "\\": literal, encontra o título com barra invertida.
+    assert [track.title for track in library_service.search_tracks("Barra\\Diagonal")] == [
+        "Barra\\Diagonal"
+    ]
+
+    # Os outros pontos de ilike (artistas/álbuns) escapam do mesmo jeito.
+    assert [artist.name for artist in library_service.search_artists("A_B")] == ["A_Banda"]
+    assert [album.title for album in library_service.search_albums("100%")] == ["100% Álbum"]
 
 
 if __name__ == "__main__":

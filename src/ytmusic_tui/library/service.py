@@ -93,6 +93,17 @@ def _album_track_order() -> list[Any]:
     ]
 
 
+def _contains_pattern(query: str) -> str:
+    """Padrão ``LIKE`` de substring com a consulta do usuário escapada.
+
+    ``%``, ``_`` e ``\\`` da consulta são literais (as cláusulas usam
+    ``escape="\\"``): sem isso, buscar ``"100%"`` casaria qualquer título
+    com ``100`` e ``"_"`` casaria qualquer título não vazio.
+    """
+    escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 class LibraryService:
     """Serviço para gerenciar biblioteca local de músicas."""
 
@@ -131,7 +142,7 @@ class LibraryService:
             return list(
                 session.execute(
                     select(Artist)
-                    .where(Artist.name.ilike(f"%{query}%"))
+                    .where(Artist.name.ilike(_contains_pattern(query), escape="\\"))
                     .order_by(Artist.name)
                     .limit(limit)
                 )
@@ -199,7 +210,7 @@ class LibraryService:
                 session.execute(
                     select(Album)
                     .options(selectinload(Album.artists).selectinload(AlbumArtist.artist))
-                    .where(Album.title.ilike(f"%{query}%"))
+                    .where(Album.title.ilike(_contains_pattern(query), escape="\\"))
                     .order_by(Album.title)
                     .limit(limit)
                 )
@@ -277,6 +288,7 @@ class LibraryService:
     ) -> list[Track]:
         """Busca faixas por título ou artista."""
         with self.db.session() as session:
+            pattern = _contains_pattern(query)
             stmt = (
                 select(Track)
                 .options(
@@ -285,11 +297,11 @@ class LibraryService:
                 )
                 .where(
                     or_(
-                        Track.title.ilike(f"%{query}%"),
+                        Track.title.ilike(pattern, escape="\\"),
                         Track.id.in_(
                             select(TrackArtist.track_id)
                             .join(Artist)
-                            .where(Artist.name.ilike(f"%{query}%"))
+                            .where(Artist.name.ilike(pattern, escape="\\"))
                         ),
                     )
                 )
@@ -538,9 +550,29 @@ class LibraryService:
         return False
 
     def update_track_file(
-        self, track_id: int, local_path: Path, file_size: int, file_format: str, bitrate: int
+        self,
+        track_id: int,
+        local_path: Path,
+        file_size: int,
+        file_format: str,
+        bitrate: int,
+        *,
+        download_dir: Path | None = None,
     ) -> None:
-        """Atualiza info de arquivo local da faixa (e limpa a marca de ausente)."""
+        """Atualiza info de arquivo local da faixa (e limpa a marca de ausente).
+
+        Com ``download_dir`` informado, a contenção é validada ANTES de
+        gravar (``resolve_within`` → ``PathEscapeError`` se o caminho
+        resolvido ficar fora): registro adulterado ou chamador confuso
+        não aponta a biblioteca para fora dos downloads. Os fluxos que
+        conhecem a base (download/recovery) passam a sua.
+        """
+        if download_dir is not None:
+            # Import local: o pacote ``download`` importa este serviço
+            # (o ``library`` global) — importar no topo criaria ciclo.
+            from ytmusic_tui.download.pipeline import resolve_within
+
+            resolve_within(local_path, download_dir)
         with self.db.session() as session:
             track = session.get(Track, track_id)
             if track:
