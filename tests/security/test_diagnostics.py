@@ -6,7 +6,12 @@ Checklist coberta aqui:
   query, fragment e credenciais; texto comum passa intacto;
 - ``mask_secrets`` (§13.2/T13): cabeçalhos ``Authorization``/``Cookie``/
   ``Set-Cookie`` perdem o valor, mantendo o nome (aplicado no formatter do
-  log — prova de ponta a ponta em ``tests/test_log.py``);
+  log — prova de ponta a ponta em ``tests/test_log.py``), inclusive em repr
+  de dict com aspas; token ``Bearer`` cru em texto livre também é redigido,
+  mas a palavra ``Bearer`` sozinha fica intacta;
+- importar o pacote instala um ``NullHandler`` (sem handler de arquivo):
+  uso como biblioteca/doctor sem ``setup_logging()`` não cai no stderr
+  (``lastResort``) sem máscara;
 - ``_set_failed`` é o ponto ÚNICO em que ``task.error`` recebe texto de
   terceiro — a tabela de downloads e o toast de falha leem daí, então já
   nascem mascarados (teste de ponta a ponta na TUI em ``test_tui.py``);
@@ -16,6 +21,8 @@ Checklist coberta aqui:
   NUNCA são tocados (dado do usuário não é diagnóstico).
 """
 
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -86,6 +93,75 @@ def test_mask_secrets_redige_cabecalhos_de_credencial():
         "Set-Cookie: [REDACTED]",
     ]
     assert masked.splitlines()[3] == "sem header sensível aqui"
+
+
+def test_mask_secrets_redige_header_em_repr_de_dict():
+    """Repr de dict do yt-dlp: aspas simples/duplas no nome não deixam vazar."""
+    simples = mask_secrets("{'Authorization': 'Bearer xyz123', 'User-Agent': 'Mo'}")
+    assert "xyz123" not in simples
+    assert simples == "{'Authorization': '[REDACTED]', 'User-Agent': 'Mo'}"
+
+    duplas = mask_secrets('{"Cookie": "sess=xyz; csrf=1"}')
+    assert "sess=xyz" not in duplas
+    assert duplas == '{"Cookie": "[REDACTED]"}'
+
+
+def test_mask_secrets_redige_bearer_cru_no_meio_de_frase():
+    """Bearer sem nome de header: o token no meio da frase é redigido."""
+    masked = mask_secrets("erro 401: token Bearer xyz123 rejeitado (de novo)")
+
+    assert "xyz123" not in masked
+    assert masked == "erro 401: token Bearer [REDACTED] rejeitado (de novo)"
+
+
+def test_mask_secrets_nao_altera_bearer_sem_token():
+    """A palavra Bearer sozinha (sem token na mesma linha) passa intacta."""
+    assert mask_secrets("a palavra Bearer") == "a palavra Bearer"
+    assert mask_secrets("Bearer") == "Bearer"
+    assert mask_secrets("menciona Bearer.") == "menciona Bearer."
+    assert mask_secrets("Bearer\nfoi rejeitado") == "Bearer\nfoi rejeitado"
+
+
+def test_pipeline_mask_diagnostics_e_secrets_corta_url_e_header():
+    """Como log/doctor aplicam: URL perde o token e header simples é redigido."""
+    masked = mask_secrets(mask_diagnostics(f"falha em {SIGNED_URL}\nAuthorization: Bearer abc123"))
+
+    assert "SEGREDO123" not in masked
+    assert "sig=" not in masked
+    assert masked.splitlines()[0].endswith("googlevideo.com/videoplayback?…")
+    assert masked.splitlines()[1] == "Authorization: [REDACTED]"
+
+
+def test_importar_pacote_instala_nullhandler_sem_escrever_em_stderr():
+    """Library/doctor sem setup_logging: nada vai ao stderr pelo lastResort.
+
+    Subprocesso limpo (como em ``test_package.py``): importar o pacote deve
+    deixar um ``NullHandler`` no logger do pacote, nenhum handler de arquivo,
+    e um WARNING não pode aparecer em stderr.
+    """
+    repo = Path(__file__).resolve().parents[2]
+    env = {key: value for key, value in os.environ.items() if not key.startswith("YTMUSIC_")}
+    env["PYTHONPATH"] = str(repo / "src")
+    codigo = (
+        "import logging\n"
+        "import ytmusic_tui\n"
+        "tipos = [type(h).__name__ for h in logging.getLogger('ytmusic_tui').handlers]\n"
+        "assert 'NullHandler' in tipos, tipos\n"
+        "assert not any('FileHandler' in tipo for tipo in tipos), tipos\n"
+        "logging.getLogger('ytmusic_tui.teste').warning('Bearer xyz123')\n"
+    )
+
+    result = subprocess.run(
+        [sys.executable, "-c", codigo],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert "xyz123" not in result.stderr
 
 
 def test_set_failed_masks_download_errors():
