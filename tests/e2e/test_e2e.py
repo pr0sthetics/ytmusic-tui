@@ -186,7 +186,16 @@ def _smoke_da_tui_no_pty(venv: Path, env: dict[str, str]) -> None:
                 saiu = True
                 assert os.waitstatus_to_exitcode(status) == 0, "a TUI saiu com erro"
                 return
-            select.select([fd], [], [], 0.2)
+            # Drenar a saída enquanto espera: sem ler o master, o buffer do
+            # pty enche com os redraws do Textual (~44 KB na primeira janela
+            # de 2s em idle) e a thread de escrita do driver bloqueia no
+            # write() — o join do shutdown nunca termina e o filho não sai
+            # (reproduzido fora do pytest: travado em write(2) com ~34 KB
+            # pendentes; saiu 0,5s após retomar a drenagem). Ler aqui não é
+            # conferência de tela: é só não travar o filho.
+            if select.select([fd], [], [], 0.2)[0]:
+                with contextlib.suppress(OSError):
+                    os.read(fd, 8192)
         raise AssertionError("a TUI não saiu após Ctrl+Q em 30s")
     finally:
         os.close(fd)
