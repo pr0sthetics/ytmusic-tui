@@ -130,6 +130,33 @@ def test_normalize_component_limits_chars_then_bytes():
     assert normalize_component("a🎵", default="D", max_chars=10, max_bytes=4) == "a"
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("CON", "CON_"),
+        ("con", "con_"),
+        ("Con", "Con_"),
+        ("PRN", "PRN_"),
+        ("AUX", "AUX_"),
+        ("NUL", "NUL_"),
+        ("COM1", "COM1_"),
+        ("com9", "com9_"),
+        ("LPT1", "LPT1_"),
+        ("lpt9", "lpt9_"),
+        (" CON ", "CON_"),  # o strip das pontas acontece antes da checagem
+    ],
+)
+def test_normalize_component_suffixes_windows_reserved_names(raw, expected):
+    """Componente resultante reservado no Windows (case-insensitive) ganha ``_``."""
+    assert normalize_component(raw, default="Default", max_chars=60) == expected
+
+
+@pytest.mark.parametrize("raw", ["COM10", "CONS", "CONSOLE", "auxiliar", "LPT0"])
+def test_normalize_component_keeps_names_that_only_look_reserved(raw):
+    """Só o componente EXATAMENTE reservado muda; parecidos ficam intactos."""
+    assert normalize_component(raw, default="Default", max_chars=60) == raw
+
+
 def test_truncate_bytes_keeps_short_names_and_strips_edges():
     assert truncate_bytes("nome", 10) == "nome"
     assert truncate_bytes("ab ..", 3) == "ab"  # cortou e limpou as pontas

@@ -16,6 +16,10 @@ Cobrem os cenários do §6 que dependem do espelho persistido:
   app: ``cancel_all`` antes do Unmount) também marca INTERRUPTED e acorda o
   abort (T12-R4);
 - falha de escrita no SQLite é tolerada e logada (nunca quebra o download).
+- corridas concorrentes em r/d/recover (Barrier): exatamente um vencedor,
+  sem retry duplicado, sem ids duplicados na fila e sem descarte em disco
+  por perdedores (sondas de concorrência em /tmp/probe_download_lock.py e
+  /tmp/probe_discard.py).
 """
 
 import asyncio
@@ -474,6 +478,122 @@ def test_retry_without_persisted_row_falls_back_to_template(manager, store, tmp_
     row = store.find(new_task.id)
     assert row is not None
     assert row.final_path == str(_final(tmp_path))
+
+
+# ===== Concorrência: vencedor único em retry/recover/discard =====
+
+
+def _run_concurrently(calls):
+    """Dispara `calls` atrás de uma Barrier; devolve (resultados, erros)."""
+    barrier = threading.Barrier(len(calls))
+    results: list = []
+    errors: list[str] = []
+    lock = threading.Lock()
+
+    def run(fn):
+        try:
+            barrier.wait(timeout=10)
+            result = fn()
+        except Exception as exc:  # coletado para assentar na thread principal
+            with lock:
+                errors.append(repr(exc))
+        else:
+            with lock:
+                results.append(result)
+
+    threads = [threading.Thread(target=run, args=(fn,), daemon=True) for fn in calls]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=20)
+    assert all(not thread.is_alive() for thread in threads)
+    return results, errors
+
+
+def _seed_interrupted(manager, store, tmp_path, task_id: str):
+    """Uma linha em voo no espelho, recuperada como INTERRUPTED na fila."""
+    task = DownloadTask(
+        video_id="abc-conc", title="T", artist="A", album="Alb", track_id=5, id=task_id
+    )
+    store.save(task, download_dir=tmp_path, final_path=_final(tmp_path))
+    assert manager.recover_interrupted() == 1
+    queue = manager.get_queue()
+    assert [t.id for t in queue] == [task_id]
+    return queue[0]
+
+
+def test_retry_failed_concurrent_same_id_exactly_one_wins(manager, store):
+    """Corrida de retry_failed no mesmo FAILED: 1 sucesso, fila sem duplicado."""
+    # Seam da sonda: video_id vazio reprova em validate_input (sem rede/yt-dlp).
+    failed = manager.queue_download(video_id="", title="T", artist="A", album="Alb")
+    result = asyncio.run(manager.download(failed))
+    assert result.status is DownloadStatus.FAILED
+
+    results, errors = _run_concurrently([lambda: manager.retry_failed(failed.id) for _ in range(4)])
+
+    assert errors == []
+    winners = [r for r in results if r is not None]
+    assert len(winners) == 1
+    queue = manager.get_queue()
+    assert all(t.id != failed.id for t in queue)  # a FAILED antiga saiu
+    retries = [t for t in queue if t.retry_of == failed.id]
+    assert [t.id for t in retries] == [winners[0].id]  # exatamente 1, sem duplicar
+
+
+def test_retry_interrupted_concurrent_same_id_exactly_one_wins(manager, store, tmp_path):
+    """Corrida de retry_interrupted: 1 sucesso; só o vencedor descarta temporários."""
+    recovered = _seed_interrupted(manager, store, tmp_path, "task-conc-retry")
+    tmp_dir = tmp_path / ".tmp"
+    tmp_dir.mkdir(exist_ok=True)
+    partial = tmp_dir / f"{reservation_key(_final(tmp_path))}.webm.part"
+    partial.write_bytes(b"parcial")
+
+    results, errors = _run_concurrently(
+        [lambda: manager.retry_interrupted(recovered.id) for _ in range(4)]
+    )
+
+    assert errors == []
+    winners = [r for r in results if r is not None]
+    assert len(winners) == 1
+    queue = manager.get_queue()
+    assert all(t.id != recovered.id for t in queue)  # a INTERRUPTED antiga saiu
+    retries = [t for t in queue if t.retry_of == recovered.id]
+    assert [t.id for t in retries] == [winners[0].id]  # exatamente 1, sem duplicar
+    assert not partial.exists()  # o temporário antigo foi descartado pelo vencedor
+
+
+def test_recover_interrupted_concurrent_no_duplicate_ids(manager, store, tmp_path):
+    """Dois recover_interrupted simultâneos: somam 1 e a fila não duplica o id."""
+    task = DownloadTask(
+        video_id="abc-conc", title="T", artist="A", album="Alb", track_id=5, id="task-conc-rec"
+    )
+    store.save(task, download_dir=tmp_path, final_path=_final(tmp_path))
+
+    results, errors = _run_concurrently([manager.recover_interrupted, manager.recover_interrupted])
+
+    assert errors == []
+    assert sorted(results) == [0, 1]  # um vencedor, um nenhum
+    assert [t.id for t in manager.get_queue()] == ["task-conc-rec"]
+
+
+def test_discard_interrupted_concurrent_exactly_one_winner(manager, store, tmp_path):
+    """Corrida de discard_interrupted: só um vencedor devolve a lista de arquivos."""
+    recovered = _seed_interrupted(manager, store, tmp_path, "task-conc-discard")
+    tmp_dir = tmp_path / ".tmp"
+    tmp_dir.mkdir(exist_ok=True)
+    partial = tmp_dir / f"{reservation_key(_final(tmp_path))}.webm.part"
+    partial.write_bytes(b"parcial")
+
+    results, errors = _run_concurrently(
+        [lambda: manager.discard_interrupted(recovered.id) for _ in range(4)]
+    )
+
+    assert errors == []
+    non_none = [r for r in results if r is not None]
+    assert non_none == [[partial]]  # exatamente 1 retorno não-None (o vencedor)
+    assert not partial.exists()
+    assert manager.get_queue() == []
+    assert store.find(recovered.id) is None
 
 
 if __name__ == "__main__":

@@ -92,6 +92,16 @@ FALLBACK_ARTIST = "Unknown Artist"
 FALLBACK_ALBUM = "Unknown Album"
 FALLBACK_TITLE = "Unknown Title"
 
+#: Nomes reservados de dispositivo do Windows: um componente exatamente
+#: ``CON``/``PRN``/``AUX``/``NUL``/``COM1``–``9``/``LPT1``–``9`` (qualquer
+#: caixa) não pode ser criado nesse sistema; sufixar ``_`` escapa sem
+#: renomear nada além do componente exatamente reservado.
+WINDOWS_RESERVED_NAMES = frozenset(
+    {"CON", "PRN", "AUX", "NUL"}
+    | {f"COM{index}" for index in range(1, 10)}
+    | {f"LPT{index}" for index in range(1, 10)}
+)
+
 
 @dataclass(frozen=True)
 class Reservation:
@@ -147,12 +157,16 @@ def normalize_component(
     caracteres com multibyte. ``default`` cobre a entrada vazia — como no
     comportamento histórico, um valor que vira vazio SÓ depois da
     sanitização não recebe o default aqui; o fallback final (artista/álbum/
-    stem) é do compositor ``_normalized_components``.
+    stem) é do compositor ``_normalized_components``. O componente
+    resultante exatamente igual a um nome reservado do Windows
+    (``CON``, ``COM1``…; case-insensitive) ganha sufixo ``_``.
     """
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]', "_", raw or default)
     name = name.strip(" .")[:max_chars]
     if max_bytes is not None:
         name = truncate_bytes(name, max_bytes)
+    if name.upper() in WINDOWS_RESERVED_NAMES:
+        name += "_"
     return name
 
 
