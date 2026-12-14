@@ -355,8 +355,10 @@ def publish_file(temp: Path, final: Path) -> Path:
 
     # (1) Dados no disco ANTES do rename: os.replace garante visibilidade,
     # não persistência física — sem isto, um corte de energia poderia deixar
-    # um arquivo "publicado" com dados parciais.
-    with temp.open("rb") as handle:
+    # um arquivo "publicado" com dados parciais. O modo "rb+" é obrigatório
+    # no Windows: FlushFileBuffers (os.fsync) recusa um handle só de leitura
+    # com "[Errno 9] Bad file descriptor" e derrubaria TODA publicação.
+    with temp.open("rb+") as handle:
         os.fsync(handle.fileno())
 
     final.parent.mkdir(parents=True, exist_ok=True)
@@ -375,6 +377,9 @@ def publish_file(temp: Path, final: Path) -> Path:
 
 def _fsync_directory(directory: Path) -> None:
     """Sincroniza o diretório após o rename (best-effort, sempre logado)."""
+    if os.name == "nt":
+        # Windows não abre diretório para fsync: a chamada só geraria aviso.
+        return
     try:
         dir_fd = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
     except OSError:
