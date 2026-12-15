@@ -24,9 +24,34 @@ e o projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/).
   listas, tabela de downloads e barra do player acompanham o tema ativo.
 - **Configuração `theme`:** documentada no `config.example.toml`; nome
   vazio ou desconhecido cai no padrão sem impedir a abertura da TUI.
+- **App desktop para Windows (`ytmusic-desktop`, extra `desktop`):** janela
+  nativa em PySide6 que reaproveita `api`, `library` e `download` da TUI, com
+  Início, Busca (músicas, vídeos, álbuns e artistas), Biblioteca, Downloads e
+  Configurações. Toca pelo backend de mídia do próprio Windows (sem libmpv) e
+  instala o ffmpeg pelo próprio app quando falta.
+- **Visual do desktop igual ao da TUI:** paleta do tema GitHub Escuro, fonte
+  monoespaçada (Cascadia Mono/Consolas), cantos retos e o item ativo do menu
+  em bloco azul, como a seleção do terminal.
+- **Fila no desktop:** botão na barra do player abre um painel com a faixa
+  atual, as próximas (tocar, subir/descer, remover, limpar) e as já tocadas.
+  "Tocar a seguir" e "Adicionar à fila" no `⋯` e no botão direito de qualquer
+  lista de faixas.
+- **Músicas parecidas no desktop:** uma faixa avulsa da busca continua com a
+  rádio do YouTube Music (mesmo `SimilarPicker` da TUI) em vez de seguir a
+  lista de resultados; respeita `auto_similar`.
+- **Troca de faixa mais rápida no desktop:** o link de áudio da próxima faixa
+  (ou da próxima parecida) é resolvido enquanto a atual toca e fica em cache
+  por 4 h; o yt-dlp é carregado em segundo plano na abertura.
 
 ### Corrigido
 
+- **Capas no desktop:** o carregador de capas quebrava ao avisar os widgets
+  (`TypeError` na lista de callbacks) e as capas nunca apareciam; álbuns da
+  biblioteca sem capa própria usam a capa da primeira faixa.
+- **`ytmusic-desktop.cmd`:** abre o app com `pythonw` (sem janela do cmd
+  aberta junto); `--debug` mostra os logs no terminal.
+- **`uv.lock`** atualizado com o extra `desktop` (PySide6); o CI usava
+  `--locked` e falhava com o lock desatualizado.
 - **Performance em idle:** a barra de progresso passou a ser determinada
   — fim da animação indeterminada a 15 fps em idle — e os relógios
   (tempo atual/total) só redesenham quando o segundo exibido muda,
