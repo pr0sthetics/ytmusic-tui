@@ -179,3 +179,20 @@ dmypy.json
 
 # Ruff
 .ruff_cache/
+# venv de desenvolvimento do app desktop (Windows)
+.venv-win/
+
+# Build do desktop via PyInstaller (scripts/build_windows.ps1 gera
+# build\ytmusic\*.toc/*.pkg — nunca versionar artefato gerado)
+build/ytmusic/
+
+# Pastas e arquivos locais de ferramentas/assistentes (não vão para o repositório)
+.codex/
+.codex-attachments/
+.cloud-attachments/
+.freebuff/
+.tmp-f2/
+Claude outputs/
+_backup_*/
+check_*.txt
+_w.cjs
