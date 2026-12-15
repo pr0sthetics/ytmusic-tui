@@ -70,7 +70,7 @@ class DownloadRow(QFrame):
         self.setFixedHeight(78)
         self.task = task
 
-        self._cover = CoverLabel(loader, 46, 8)
+        self._cover = CoverLabel(loader, 46)
         self._title = ElidedLabel(task.title or task.video_id)
         self._title.setObjectName("TrackTitle")
         self._meta = ElidedLabel(task.artist or "—")

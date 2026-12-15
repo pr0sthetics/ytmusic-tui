@@ -196,3 +196,10 @@ Claude outputs/
 _backup_*/
 check_*.txt
 _w.cjs
+
+# Documentos locais de trabalho do mantenedor (não publicar)
+PRODUCT.md
+docs/PLANO-ENGENHARIA.md
+docs/ANALISE-CODIGO-2026-10-19.md
+docs/RELATORIO-EXECUCAO-2026-10-19.md
+docs/PLANO-FASE-2-2026-10-23.md

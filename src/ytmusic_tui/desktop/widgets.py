@@ -596,7 +596,7 @@ class MediaCard(QFrame):
         self.setFixedWidth(cover_size + 32)
 
         self._cover = CoverLabel(
-            loader, cover_size, icon_name=icon_name, diameter=diameter, radius=6, parent=self
+            loader, cover_size, icon_name=icon_name, diameter=diameter, parent=self
         )
         self._cover.set_cover(url, seed or title)
 
@@ -688,7 +688,7 @@ class SpotlightCard(QFrame):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
 
         self._loader = loader
-        self._cover = CoverLabel(loader, 220, icon_name=icon_name, radius=16, parent=self)
+        self._cover = CoverLabel(loader, 220, icon_name=icon_name, parent=self)
         self._cover.set_cover(url, seed or title)
 
         self._eyebrow = QLabel(badge.upper())
@@ -817,9 +817,7 @@ class _TrackRow(QFrame):
         self._index_label.setFixedWidth(28)
         self._index_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self._cover = CoverLabel(
-            loader, 34 if dense else 42, icon_name="music", radius=5, parent=self
-        )
+        self._cover = CoverLabel(loader, 34 if dense else 42, icon_name="music", parent=self)
         self._cover.set_source(getattr(item, "thumbnail_url", ""))
 
         title_text = getattr(item, "title", "") or "Faixa sem nome"

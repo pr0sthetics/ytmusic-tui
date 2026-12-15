@@ -15,6 +15,10 @@ mpv_volume = 50
 # Qualidade de áudio: low, medium, high, best
 mpv_audio_quality = "high"
 
+# MPRIS no D-Bus (Linux): teclas de mídia, applet de som e playerctl
+# controlam o app; requer o extra [mpris] — sem barramento, degrada em silêncio
+mpris_enabled = true
+
 # =============================================================================
 # DOWNLOADS
 # =============================================================================

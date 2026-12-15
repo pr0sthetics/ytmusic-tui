@@ -75,7 +75,7 @@ class PlayerBar(QFrame):
         self._volume_before_mute = 80
 
         # ----- faixa atual -----
-        self._cover = CoverLabel(loader, 48, radius=6)
+        self._cover = CoverLabel(loader, 48)
         self._cover.setObjectName("NowPlayingArt")
         self._cover.set_placeholder("music")
         self._title = ElidedLabel("Nada tocando")

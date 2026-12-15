@@ -415,7 +415,7 @@ class SearchPage(QWidget):
     def _album_header(self) -> QWidget:
         album = self._album
         assert album is not None
-        cover = CoverLabel(self._loader, 188, 16)
+        cover = CoverLabel(self._loader, 188)
         cover.set_cover(album.thumbnail_url, album.title)
 
         badge = QLabel((album.kind or "ÁLBUM").upper())

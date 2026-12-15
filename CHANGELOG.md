@@ -70,6 +70,30 @@ e o projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/).
 - **Amostra da prévia de tema:** sem glifos geométricos ambíguos
   (▶/▰▱ substituídos por texto/box-drawing), evitando larguras
   inconsistentes entre terminais.
+- **`find_album_id`:** resposta fora do contrato na busca de álbuns não
+  derruba mais a procura — vale como "sem correspondência" e ainda tenta
+  o fallback pelo artista; falha de rede/serviço continua propagando como
+  erro tipado (docstring atualizada).
+
+### Documentado
+
+- **`config.example.toml`:** `mpris_enabled = true` documentado na seção
+  Player — o setting que anuncia `org.mpris.MediaPlayer2` no D-Bus
+  (extra `[mpris]`, padrão ligado) já existia no app, mas não no exemplo.
+- **Kanagawa:** comentário do erro corrigido de "Escurecida" para
+  "Clareada de #e82424" (`#ef6565` clareia o vermelho para atingir
+  contraste >= 4.5 contra a surface; só o comentário mudou).
+- **Desktop:** removidos os `radius=` mortos dos call-sites de
+  `CoverLabel` (o raio já era forçado a 0 na pintura; zero mudança
+  visual) e a cópia da paleta `github-dark` ganhou teste de sincronia
+  contra `CUSTOM_THEMES` da TUI — a docstring agora diz "copiadas de"
+  em vez de sugerir import.
+- **Faxina de documentos locais:** `PRODUCT.md` e os `docs/PLANO-*`/
+  `ANALISE-*`/`RELATORIO-*` de trabalho saíram de `.git/info/exclude`
+  (só desta máquina) para o `.gitignore` — nunca versionados.
+- **Faxina PyInstaller:** removido o `ytmusic.spec` solto da raiz;
+  `scripts/build_windows.ps1` empacota por flags de CLI e regenera
+  o spec a cada build (artefato ignorado por `*.spec`).
 
 ## [0.4.0] - 2026-10-27
 

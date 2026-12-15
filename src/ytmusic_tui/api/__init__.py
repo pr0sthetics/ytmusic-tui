@@ -339,18 +339,29 @@ class YTMusicAPI:
         Faixas da biblioteca apontam para um álbum local (``local:...``), que
         não existe no serviço. Primeiro tenta a busca por álbuns; se nenhum
         título bater exatamente, cai nos álbuns do próprio artista (depende do
-        ``video_id``). Devolve ``""`` quando não há correspondência — quem
-        chama decide o aviso, em vez de abrir o álbum errado.
+        ``video_id``). Devolve ``""`` quando não há correspondência
+        confirmável — sem match exato ou resposta fora do contrato
+        (``InvalidResponseError``) em qualquer etapa — quem chama decide
+        o aviso, em vez de abrir o álbum errado. Falhas de rede/serviço
+        (``NetworkError``/``RateLimitError``/``ServiceUnavailableError``/
+        ``NotFoundError``, já re-tentadas no ``_call``) propagam: ``""``
+        não pode dizer "não achou" quando não deu para procurar.
         """
         name = _album_key(album_name)
         if not name:
             return ""
 
         query = f"{album_name} {artist}".strip()
-        raw = self._call(
-            lambda: self._require_client().search(query, filter="albums", limit=10),
-            context=f"álbum {album_name}",
-        )
+        try:
+            raw = self._call(
+                lambda: self._require_client().search(query, filter="albums", limit=10),
+                context=f"álbum {album_name}",
+            )
+        except InvalidResponseError:
+            # Fora do contrato nesta etapa = sem match na busca (o loop já
+            # tolera não-lista); o fallback pelo artista ainda pode achar.
+            # Rede/serviço propaga (docstring).
+            raw = []
         if isinstance(raw, list):
             for entry in raw:
                 if not isinstance(entry, dict):

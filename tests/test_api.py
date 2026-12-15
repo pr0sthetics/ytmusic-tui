@@ -13,13 +13,14 @@ import time
 from pathlib import Path
 
 import pytest
+import requests
 
 import ytmusic_tui
 import ytmusic_tui.api as api_module
 from ytmusic_tui.api import SearchResult, YTMusicAPI
 from ytmusic_tui.api.cache import cache_key
 from ytmusic_tui.api.models import Album, AlbumDetail, ArtistDetail, Track
-from ytmusic_tui.errors import InvalidResponseError
+from ytmusic_tui.errors import InvalidResponseError, NetworkError
 from ytmusic_tui.urls import watch_url
 
 
@@ -295,20 +296,34 @@ class _MemoryCache:
 class _FakeArtistClient:
     """Transporte falso controlável (busca/watch/artista), sempre sem rede."""
 
-    def __init__(self, *, search_results=(), watch_raw=None, artist_raw=None):
+    def __init__(
+        self,
+        *,
+        search_results=(),
+        watch_raw=None,
+        artist_raw=None,
+        search_error=None,
+        watch_error=None,
+    ):
         self._search_results = search_results
         self._watch_raw = watch_raw
         self._artist_raw = artist_raw
+        self._search_error = search_error
+        self._watch_error = watch_error
         self.search_calls = []
         self.watch_calls = []
         self.artist_calls = []
 
     def search(self, query, filter=None, limit=None, ignore_spelling=False):
         self.search_calls.append((query, filter, limit))
+        if self._search_error is not None:
+            raise self._search_error
         return self._search_results
 
     def get_watch_playlist(self, videoId=None, radio=False, limit=25):
         self.watch_calls.append((videoId, radio, limit))
+        if self._watch_error is not None:
+            raise self._watch_error
         return self._watch_raw
 
     def get_artist(self, browse_id):
@@ -571,6 +586,62 @@ def test_find_album_id_fallback_sem_match_devolve_vazio(monkeypatch):
     assert api.find_album_id("Meu Álbum", video_id="vid1") == ""
     assert client.watch_calls == [("vid1", False, 1)]
     assert client.artist_calls == ["UC9"]
+
+
+def test_find_album_id_busca_invalida_cai_no_fallback(monkeypatch):
+    """Resposta fora do contrato na busca = sem match; o fallback ainda acha."""
+    client = _FakeArtistClient(
+        search_error=InvalidResponseError("formato mudou"),
+        watch_raw=_watch_with_artist("UC9"),
+        artist_raw=_artist_raw(
+            albums=[
+                {"browseId": "MPREb-art", "title": "Meu Álbum", "year": "2019", "type": "Album"}
+            ]
+        ),
+    )
+    api = _api_with_artist_client(monkeypatch, client, cache=_MemoryCache())
+
+    assert api.find_album_id("Meu Álbum", video_id="vid1") == "MPREb-art"
+    assert len(client.search_calls) == 1  # não-retentável: sem retry de formato
+    assert client.watch_calls == [("vid1", False, 1)]
+    assert client.artist_calls == ["UC9"]
+
+
+@pytest.mark.parametrize(
+    "watch_raw,artist_raw",
+    [({"tracks": []}, None), (_watch_with_artist("UC9"), [])],
+    ids=["watch-sem-artista", "artista-nao-dict"],
+)
+def test_find_album_id_fallback_resposta_invalida_devolve_vazio(monkeypatch, watch_raw, artist_raw):
+    """Fallback com resposta fora do contrato -> "" (branch do except)."""
+    client = _FakeArtistClient(search_results=[], watch_raw=watch_raw, artist_raw=artist_raw)
+    api = _api_with_artist_client(monkeypatch, client, cache=_MemoryCache())
+
+    assert api.find_album_id("Meu Álbum", video_id="vid1") == ""
+
+
+def test_find_album_id_erro_de_rede_na_busca_propaga(monkeypatch):
+    """Falha de rede na busca propaga tipada — "" não pode fingir 'não achou'."""
+    client = _FakeArtistClient(search_error=requests.exceptions.ConnectionError("caiu"))
+    api = _api_with_artist_client(monkeypatch, client, cache=_MemoryCache())
+
+    with pytest.raises(NetworkError, match="falha de rede"):
+        api.find_album_id("Meu Álbum", video_id="vid1")
+    assert len(client.search_calls) == 3  # RetryPolicy default esgotado no _call
+    assert client.watch_calls == []  # não mascara falha de rede com fallback
+
+
+def test_find_album_id_erro_de_rede_no_fallback_propaga(monkeypatch):
+    """Falha de rede no fallback (watch do artista) também propaga tipada."""
+    client = _FakeArtistClient(
+        search_results=[],
+        watch_error=requests.exceptions.ConnectionError("caiu"),
+    )
+    api = _api_with_artist_client(monkeypatch, client, cache=_MemoryCache())
+
+    with pytest.raises(NetworkError, match="falha de rede"):
+        api.find_album_id("Meu Álbum", video_id="vid1")
+    assert len(client.watch_calls) == 3
 
 
 # ===== fronteira "nada de ytmusicapi acima de api/" (R1; A5) =====

@@ -451,7 +451,7 @@ class LibraryPage(QWidget):
         meta: str,
         play: Any,
     ) -> QWidget:
-        cover = CoverLabel(self._loader, 176, 15)
+        cover = CoverLabel(self._loader, 176)
         cover.set_cover(url, seed)
 
         badge_label = QLabel(badge)

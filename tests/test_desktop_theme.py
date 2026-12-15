@@ -7,8 +7,11 @@ promessa: nenhum raio nao-zero volta ao stylesheet nem a pintura
 manual, e a capa (``CoverLabel``) pinta com clip quadrado.
 """
 
+import ast
 import re
 from pathlib import Path
+
+from ytmusic_tui.tui.themes import CUSTOM_THEMES
 
 ROOT = Path(__file__).resolve().parents[1]
 DESKTOP_DIR = ROOT / "src" / "ytmusic_tui" / "desktop"
@@ -82,3 +85,43 @@ def test_glifos_do_desktop_sem_raio():
     # agora desenha quadrado como a barra pause do PlayButton.
     assert "painter.drawRect(rect)" in icons
     assert "drawRoundedRect" not in icons
+
+
+def test_paleta_desktop_sincronizada_com_github_dark_da_tui():
+    """Núcleo da paleta do desktop = github-dark da TUI (cópia travada).
+
+    O desktop não importa a TUI em runtime (PySide6 é extra opcional e a
+    TUI, dep-base): as constantes são lidas do fonte via AST e comparadas
+    com CUSTOM_THEMES. SUBTLE ↔ text-muted é o par do contrato; MUTED e
+    os derivados (*_BG, ACCENT_SOFT...) ficam fora de propósito.
+    """
+    tui = CUSTOM_THEMES["github-dark"]
+    constantes: dict[str, str] = {}
+    for node in ast.parse(_read(THEME_PY)).body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+            continue
+        alvo = node.targets[0]
+        if (
+            isinstance(alvo, ast.Name)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+        ):
+            constantes[alvo.id] = node.value.value
+    esperado = {
+        "WINDOW": tui.background,
+        "SURFACE": tui.surface,
+        "SURFACE_ALT": tui.panel,
+        "ELEVATED": tui.secondary,
+        "INK": tui.foreground,
+        "SUBTLE": tui.variables["text-muted"],
+        "ACCENT": tui.primary,
+        "ACCENT_ALT": tui.accent,
+        "SUCCESS": tui.success,
+        "WARNING": tui.warning,
+        "DANGER": tui.error,
+    }
+    for nome, valor in esperado.items():
+        assert constantes.get(nome, "").lower() == (valor or "").lower(), (
+            f"{nome} do desktop divergiu do github-dark da TUI: "
+            f"{constantes.get(nome)!r} != {valor!r}"
+        )

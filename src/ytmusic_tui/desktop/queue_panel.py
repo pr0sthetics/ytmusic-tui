@@ -59,7 +59,7 @@ class _QueueRow(QFrame):
             self.setCursor(Qt.CursorShape.PointingHandCursor)
             self.setToolTip("Tocar agora")
 
-        cover = CoverLabel(loader, 36, icon_name="music", radius=3, parent=self)
+        cover = CoverLabel(loader, 36, icon_name="music", parent=self)
         cover.set_cover(item.thumbnail_url, item.title)
 
         title = ElidedLabel(item.title or "Sem título")

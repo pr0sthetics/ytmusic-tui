@@ -1,9 +1,16 @@
 """Tema do app desktop.
 
 Identidade herdada do terminal (TUI): tema ``github-dark``, cantos retos,
-fonte monoespaçada e azul como cor de destaque. As cores vêm de
-``ytmusic_tui.tui.themes`` (github-dark); os tons derivados (texto secundário,
-fundos suaves de estado) seguem a mesma família.
+fonte monoespaçada e azul como cor de destaque. O núcleo da paleta abaixo
+(``WINDOW``/``SURFACE``/``SURFACE_ALT``, ``ELEVATED``/``RULE``, ``INK``/
+``SUBTLE``, ``ACCENT``/``ACCENT_ALT``, ``SUCCESS``/``WARNING``/``DANGER``)
+foi copiado literalmente de ``CUSTOM_THEMES["github-dark"]`` em
+``ytmusic_tui.tui.themes`` — sem import em runtime — e essa cópia é travada
+por ``tests/test_desktop_theme.py``. Os demais tons (``MUTED``, ``DISABLED``,
+variantes ``ACCENT_*``, fundos ``*_BG``/``ACCENT_SOFT``, ``RULE_STRONG``,
+``SELECTION``, ``SCROLLBAR*``) são derivados dessa família, sem equivalente
+no tema da TUI; em particular, ``text-muted`` da TUI corresponde a
+``SUBTLE`` aqui, não a ``MUTED``.
 """
 
 from __future__ import annotations
