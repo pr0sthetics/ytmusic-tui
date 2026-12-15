@@ -180,9 +180,7 @@ def metadata_from_snapshot(snapshot: PlaybackSnapshot) -> dict[str, object]:
     return metadata
 
 
-def changed_properties(
-    previous: PlaybackSnapshot, current: PlaybackSnapshot
-) -> dict[str, object]:
+def changed_properties(previous: PlaybackSnapshot, current: PlaybackSnapshot) -> dict[str, object]:
     """Propriedades cujo valor mudou entre dois snapshots (dif mínimo).
 
     É o payload do sinal ``PropertiesChanged``: só o que mudou entra, para

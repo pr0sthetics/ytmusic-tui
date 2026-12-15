@@ -149,9 +149,7 @@ class MprisService:
                 # do_not_queue: conflito vira NameExistsException em vez de
                 # enfileirar calado — a segunda instância fica muda de
                 # verdade, como promete a docstring de start().
-                self._bus_name = dbus_service.BusName(
-                    BUS_NAME, bus, do_not_queue=True
-                )
+                self._bus_name = dbus_service.BusName(BUS_NAME, bus, do_not_queue=True)
                 object_class = _build_object_class(dbus, dbus_service)
                 self._object = object_class(bus, OBJECT_PATH, service=self)
                 self._glib_loop = (
@@ -162,9 +160,7 @@ class MprisService:
                 self._ready.set()
                 self._glib_loop.run()
             except Exception as exc:  # sem barramento, nome ocupado etc.
-                log_event(
-                    "mpris.service", "mpris_unavailable", f"barramento indisponível: {exc}"
-                )
+                log_event("mpris.service", "mpris_unavailable", f"barramento indisponível: {exc}")
 
         self._thread = threading.Thread(target=_run, name="mpris-dbus", daemon=True)
         self._thread.start()
@@ -428,9 +424,7 @@ def _build_object_class(dbus: Any, dbus_service: Any) -> type:
 
         # --- org.freedesktop.DBus.Properties ---
 
-        @dbus_service.method(
-            PROPERTIES_INTERFACE, in_signature="ss", out_signature="v"
-        )
+        @dbus_service.method(PROPERTIES_INTERFACE, in_signature="ss", out_signature="v")
         def Get(self, interface: str, prop: str) -> Any:  # noqa: N802 - nome do spec
             snapshot = self._service.snapshot()
             props: dict[str, Any] = {}
@@ -464,9 +458,7 @@ def _build_object_class(dbus: Any, dbus_service: Any) -> type:
             service = self._service
             invalid = "org.freedesktop.DBus.Error.InvalidArgs"
             if interface != PLAYER_INTERFACE:
-                raise dbus.exceptions.DBusException(
-                    f"unknown interface {interface}", name=invalid
-                )
+                raise dbus.exceptions.DBusException(f"unknown interface {interface}", name=invalid)
             if prop == "Volume":
                 service._call(service._control.set_volume, float(value))
             elif prop == "LoopStatus":
@@ -476,13 +468,9 @@ def _build_object_class(dbus: Any, dbus_service: Any) -> type:
             elif prop in self._player_properties(service.snapshot()):
                 # Conhecida mas somente-leitura (Position, Rate, ...): o
                 # spec pede erro — cliente nao deve achar que gravou.
-                raise dbus.exceptions.DBusException(
-                    f"property {prop} is read-only", name=invalid
-                )
+                raise dbus.exceptions.DBusException(f"property {prop} is read-only", name=invalid)
             else:
-                raise dbus.exceptions.DBusException(
-                    f"unknown property {prop}", name=invalid
-                )
+                raise dbus.exceptions.DBusException(f"unknown property {prop}", name=invalid)
 
         @dbus_service.signal(PROPERTIES_INTERFACE, signature="sa{sv}as")
         def PropertiesChanged(  # noqa: N802 - nome do spec
@@ -490,9 +478,7 @@ def _build_object_class(dbus: Any, dbus_service: Any) -> type:
         ) -> None:
             pass
 
-        def emit_properties_changed(
-            self, interface: str, changed: dict[str, Any]
-        ) -> None:
+        def emit_properties_changed(self, interface: str, changed: dict[str, Any]) -> None:
             variant_changed: dict[Any, Any] = {}
             for key, value in changed.items():
                 if key == "Metadata":

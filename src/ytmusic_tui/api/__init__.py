@@ -319,9 +319,7 @@ class YTMusicAPI:
         faixa é a fonte barata do ``channelId`` que ``get_artist`` aceita.
         """
         raw = self._call(
-            lambda: self._require_client().get_watch_playlist(
-                videoId=video_id, limit=1
-            ),
+            lambda: self._require_client().get_watch_playlist(videoId=video_id, limit=1),
             context=f"artista de {video_id}",
         )
         tracks = raw.get("tracks") if isinstance(raw, dict) else None
@@ -329,14 +327,10 @@ class YTMusicAPI:
         artists = first.get("artists") if isinstance(first, dict) else None
         artist = artists[0] if isinstance(artists, list) and artists else None
         if not isinstance(artist, dict):
-            raise InvalidResponseError(
-                "resposta inesperada da API: faixa sem artista associado"
-            )
+            raise InvalidResponseError("resposta inesperada da API: faixa sem artista associado")
         artist_id = artist.get("id")
         if not isinstance(artist_id, str) or not artist_id:
-            raise InvalidResponseError(
-                "resposta inesperada da API: artista sem id de canal"
-            )
+            raise InvalidResponseError("resposta inesperada da API: artista sem id de canal")
         return artist_id
 
     def find_album_id(self, album_name: str, artist: str = "", video_id: str = "") -> str:

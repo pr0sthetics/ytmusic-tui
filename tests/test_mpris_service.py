@@ -21,22 +21,47 @@ class FakeControl:
     def _record(self, name: str, *args: Any) -> None:
         self.calls.append((name, args))
 
-    def play(self) -> None: self._record("play")
-    def pause(self) -> None: self._record("pause")
-    def play_pause(self) -> None: self._record("play_pause")
-    def stop(self) -> None: self._record("stop")
-    def next(self) -> None: self._record("next")
-    def previous(self) -> None: self._record("previous")
-    def seek_to(self, position_us: int) -> None: self._record("seek_to", position_us)
-    def seek_by(self, offset_us: int) -> None: self._record("seek_by", offset_us)
+    def play(self) -> None:
+        self._record("play")
+
+    def pause(self) -> None:
+        self._record("pause")
+
+    def play_pause(self) -> None:
+        self._record("play_pause")
+
+    def stop(self) -> None:
+        self._record("stop")
+
+    def next(self) -> None:
+        self._record("next")
+
+    def previous(self) -> None:
+        self._record("previous")
+
+    def seek_to(self, position_us: int) -> None:
+        self._record("seek_to", position_us)
+
+    def seek_by(self, offset_us: int) -> None:
+        self._record("seek_by", offset_us)
+
     def set_position(self, track_id: str, position_us: int) -> None:
         self._record("set_position", track_id, position_us)
-    def set_volume(self, volume: float) -> None: self._record("set_volume", volume)
+
+    def set_volume(self, volume: float) -> None:
+        self._record("set_volume", volume)
+
     def set_loop_status(self, loop_status: str) -> None:
         self._record("set_loop_status", loop_status)
-    def set_shuffle(self, shuffle: bool) -> None: self._record("set_shuffle", shuffle)
-    def quit(self) -> None: self._record("quit")
-    def raise_(self) -> None: self._record("raise_")
+
+    def set_shuffle(self, shuffle: bool) -> None:
+        self._record("set_shuffle", shuffle)
+
+    def quit(self) -> None:
+        self._record("quit")
+
+    def raise_(self) -> None:
+        self._record("raise_")
 
 
 class FakePlayer:
