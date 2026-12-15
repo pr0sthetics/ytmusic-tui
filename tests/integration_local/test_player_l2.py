@@ -221,7 +221,7 @@ async def test_mpv_real_error_reaches_bar_and_toast(real_player, monkeypatch, tm
 
     Carga de arquivo local inexistente (hermética, sem rede): o mpv real
     emite ``end-file`` reason ``error``; o evento vira estado ERROR na
-    barra ("falha") e toast "Erro no player: …" — sem traceback no app.
+    barra ("falha") e toast "Erro na reprodução: …" — sem traceback no app.
     """
     app = YTMusicTUI()
     async with app.run_test() as pilot:
@@ -239,10 +239,10 @@ async def test_mpv_real_error_reaches_bar_and_toast(real_player, monkeypatch, tm
             await pilot.pause(0.1)
 
         assert toasts, "o erro do mpv real não chegou à UI"
-        assert toasts[0].startswith("Erro no player:")
+        assert toasts[0].startswith("Erro na reprodução:")
         bar = screen.query_one("#now-playing", NowPlayingBar)
         assert "falha" in str(bar.query_one("#np-info", Static).render())
-        assert bar.query_one("#btn-play-pause", Button).label == "⚠"
+        assert bar.query_one("#btn-play-pause", Button).label == "⚠︎"
 
     assert real_player._mpv is None  # o unmount encerrou o handle real
 

@@ -19,6 +19,7 @@ from textual.widgets import (
     Input,
     Label,
     ListView,
+    ProgressBar,
     Select,
     Static,
     TabbedContent,
@@ -29,7 +30,7 @@ import ytmusic_tui.download as download_mod
 from tests.security._fakes import FakeDownloadError, FakeYoutubeDL, fake_yt_dlp
 from ytmusic_tui.api import ytmusic
 from ytmusic_tui.api.models import Album, AlbumDetail, SearchResult, Track
-from ytmusic_tui.config import settings
+from ytmusic_tui.config import DEFAULT_THEME, settings
 from ytmusic_tui.download import (
     DownloadOutcome,
     DownloadStatus,
@@ -63,6 +64,7 @@ from ytmusic_tui.tui.dialogs import (
 from ytmusic_tui.tui.messages import NO_TRACK_PLAYING, format_key, help_shortcut_lines
 from ytmusic_tui.tui.playback_controller import ensure_audio_file
 from ytmusic_tui.tui.queue import QueueItem
+from ytmusic_tui.tui.themes import THEME_CATALOG
 from ytmusic_tui.tui.widgets import (
     AlbumListView,
     LibraryListView,
@@ -197,6 +199,7 @@ async def test_switch_tabs_and_render_search():
             "tab-library",
             "tab-downloads",
             "tab-settings",
+            "tab-themes",
             "tab-playlists",
         ):
             screen.query_one("#main-tabs", TabbedContent).active = tab_id
@@ -227,6 +230,106 @@ async def test_switch_tabs_and_render_search():
         assert view.songs[0].video_id == "abc123"
         # C1: o item precisa existir de fato no DOM (antes: 0 ListItems)
         assert len(view.children) == 1
+
+
+@pytest.mark.asyncio
+async def test_aba_temas_lista_previa_e_persiste(monkeypatch):
+    """Aba 🎨: lista o catálogo, prévia ao vivo e Enter grava o tema."""
+    monkeypatch.setattr(settings, "theme", DEFAULT_THEME)
+    saved: list[dict[str, object]] = []
+
+    def _save(self, **updates: object) -> None:
+        saved.append(updates)
+        for key, value in updates.items():
+            setattr(self, key, value)
+
+    monkeypatch.setattr(type(settings), "update_and_save", _save)
+
+    app = YTMusicTUI()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        screen = app.screen
+        tabs = screen.query_one("#main-tabs", TabbedContent)
+        tabs.active = "tab-themes"
+        await pilot.pause()
+
+        view = screen.query_one("#theme-list", ListView)
+        assert len(view) == len(THEME_CATALOG)
+        assert view.index == 0  # GitHub Escuro é o padrão e o primeiro da lista
+
+        preview = screen.query_one("#theme-preview", Static)
+        assert "GitHub Escuro" in preview.render().plain
+
+        nord_index = next(index for index, info in enumerate(THEME_CATALOG) if info.key == "nord")
+        view.index = nord_index
+        await pilot.pause()
+        assert app.theme == "nord"
+        assert app.theme_variables["background"].lower() == "#2e3440"
+        assert "Nord" in preview.render().plain
+
+        # Sair sem Enter descarta a prévia e volta ao tema salvo.
+        tabs.active = "tab-search"
+        await pilot.pause()
+        assert app.theme == DEFAULT_THEME
+
+        tabs.active = "tab-themes"
+        await pilot.pause()
+        assert app.theme == DEFAULT_THEME
+        view.index = nord_index
+        await pilot.pause()
+
+        await pilot.press("enter")
+        await pilot.pause()
+        assert saved[-1] == {"theme": "nord"}
+        assert settings.theme == "nord"
+        assert "✓" in str(view.children[nord_index].query_one(Label).render())
+
+
+@pytest.mark.asyncio
+async def test_tema_salvo_abre_aplicado_e_aba_nao_sobrescreve(monkeypatch):
+    """O tema do TOML vale no startup; abrir a aba não volta ao primeiro item."""
+    monkeypatch.setattr(settings, "theme", "nord")
+    app = YTMusicTUI()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        assert app.theme == "nord"
+
+        screen = app.screen
+        view = screen.query_one("#theme-list", ListView)
+        assert view.index is None  # sem prévia automática no mount
+
+        screen.query_one("#main-tabs", TabbedContent).active = "tab-themes"
+        await pilot.pause()
+        assert app.theme == "nord"
+        assert view.index == next(
+            index for index, info in enumerate(THEME_CATALOG) if info.key == "nord"
+        )
+
+
+@pytest.mark.asyncio
+async def test_tema_invalido_no_config_cai_no_padrao(monkeypatch):
+    """Nome desconhecido não impede a TUI de abrir."""
+    monkeypatch.setattr(settings, "theme", "tema-que-nao-existe")
+    app = YTMusicTUI()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        assert app.theme == DEFAULT_THEME
+
+
+@pytest.mark.asyncio
+async def test_ctrl_t_abre_aba_temas_e_foca_a_lista():
+    app = YTMusicTUI()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("ctrl+t")
+        await pilot.pause()
+        await pilot.pause()
+
+        screen = app.screen
+        assert screen.query_one("#main-tabs", TabbedContent).active == "tab-themes"
+        focused = screen.focused
+        assert isinstance(focused, ListView)
+        assert focused.id == "theme-list"
 
 
 @pytest.mark.asyncio
@@ -1006,7 +1109,7 @@ async def test_escritas_de_biblioteca_com_erro_nao_derrubam_a_tui(monkeypatch):
         screen._on_playlist_name_for_create("Nova")
         assert app.is_running
         assert any("Não foi possível salvar na biblioteca" in t for t in toasts)
-        assert any("🛡️" in t and "▶" in t for t in toasts)
+        assert any("🛡︎" in t and "▶" in t for t in toasts)
 
         monkeypatch.setattr(library, "add_track_to_playlist", _falha_integrity)
         screen._add_track_to_playlist(
@@ -1549,7 +1652,7 @@ async def test_library_nivel_1_albuns_e_avulsas(monkeypatch):
         assert "💿 Alfa — Artista  (1 faixa)  ✓ 0/1 baixadas" in labels
         assert "💿 Zeta — Artista  (2 faixas)  ✓ 0/2 baixadas" in labels
         assert "— Faixas avulsas —" in labels
-        assert "☁ Avulsa única" in labels
+        assert "☁︎ Avulsa única" in labels
         legend = screen.query_one("#library-legend", Static)
         assert "ainda não baixada" in str(legend.render())
 
@@ -1728,8 +1831,8 @@ async def test_library_ausente_visivel_na_lista_no_album_e_legenda(tmp_path):
 
         view = screen.query_one("#library-list", LibraryListView)
         labels = " | ".join(str(child.query_one(Label).render()) for child in view.children)
-        assert "⚠ 1 ausente" in labels  # álbum com uma faixa ausente
-        assert "⚠ Avulsa Sumida" in labels  # avulsa ausente
+        assert "⚠︎ 1 ausente" in labels  # álbum com uma faixa ausente
+        assert "⚠︎ Avulsa Sumida" in labels  # avulsa ausente
         legend = screen.query_one("#library-legend", Static)
         assert legend.display is True
         assert "última reconciliação" in str(legend.render())
@@ -1742,8 +1845,8 @@ async def test_library_ausente_visivel_na_lista_no_album_e_legenda(tmp_path):
         await pilot.pause()
         tracks = screen.query_one("#library-album-tracks", TrackListView)
         labels = " | ".join(str(child.query_one(Label).render()) for child in tracks.children)
-        assert "⚠ Sumida" in labels
-        assert "⚠ Presente" not in labels
+        assert "⚠︎ Sumida" in labels
+        assert "⚠︎ Presente" not in labels
         assert screen.query_one("#library-legend", Static).display is True
 
 
@@ -1765,7 +1868,12 @@ async def test_abas_abrem_na_busca_com_playlists_primeiro():
 
         assert _index("tab-playlists") < _index("tab-search")
         assert _index("tab-search") < _index("tab-album") < _index("tab-library")
-        assert _index("tab-library") < _index("tab-downloads") < _index("tab-settings")
+        assert (
+            _index("tab-library")
+            < _index("tab-downloads")
+            < _index("tab-themes")
+            < _index("tab-settings")
+        )
         # A aba de álbum existe, mas começa oculta (só abre pela busca).
         album_tab = tabbed.get_tab("tab-album")
         assert album_tab is not None and album_tab.has_class("-hidden")
@@ -2073,8 +2181,8 @@ async def test_playlist_faixa_ausente_marcada_e_protegida(monkeypatch, tmp_path)
 
         tracks = screen.query_one("#playlist-tracks", TrackListView)
         labels = " | ".join(str(child.query_one(Label).render()) for child in tracks.children)
-        assert "⚠ Sumida" in labels
-        assert "⚠ Presente" not in labels
+        assert "⚠︎ Sumida" in labels
+        assert "⚠︎ Presente" not in labels
         legend = screen.query_one("#playlist-legend", Static)
         assert legend.display is True
         assert "última reconciliação" in str(legend.render())
@@ -2624,10 +2732,32 @@ def test_format_key_traduz_teclas_para_ajuda():
     assert format_key("left") == "←"
     assert format_key("right") == "→"
     assert format_key("f1") == "F1"
-    assert format_key("l") == "L"
+    # Minúscula de binding aparece minúscula (``l`` ≠ Shift+``L`` no Textual).
+    assert format_key("l") == "l"
+    assert format_key("a") == "a"
+    assert format_key("p") == "p"
     # Maiúscula isolada é a combinação com Shift no Textual (BUG-01/F1).
     assert format_key("P") == "Shift+P"
+    assert format_key("C") == "Shift+C"
     assert format_key("shift+up") == "Shift+↑"
+    # Aliases da mesma tecla (``plus,equals_sign``) viram ``+/=``.
+    assert format_key("plus,equals_sign") == "+/="
+    assert "equals_sign" not in format_key("plus,equals_sign")
+    assert "Plus," not in format_key("plus,equals_sign")
+
+
+def test_help_shortcut_lines_mostra_alias_de_volume_e_caixa_real():
+    """A linha de volume+ exibe ``+/=`` (sem o nome interno) e ``a``/``p``
+    minúsculos ficam distinguíveis de ``Shift+P`` na ajuda."""
+    linhas = help_shortcut_lines([*YTMusicTUI.BINDINGS, *MainScreen.BINDINGS])
+    texto = "\n".join(linhas)
+
+    volume = [linha for linha in linhas if "Aumentar volume" in linha]
+    assert volume and "+/=" in volume[0]
+    assert "equals_sign" not in texto
+    assert "Plus," not in texto
+    assert "[b]a " in texto and "[b]p " in texto
+    assert "[b]Shift+P " in texto
 
 
 @pytest.mark.asyncio
@@ -3179,7 +3309,7 @@ async def test_reconciliation_without_findings_is_quiet(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_mpv_indisponivel_vira_toast_sem_traceback(monkeypatch):
-    """T11-R3: libmpv ausente → toast "Erro no player: …" (ponta da UI).
+    """T11-R3: libmpv ausente → toast "Erro na reprodução: …" (ponta da UI).
 
     O start falha sob demanda (handle nunca criado), o evento ``error``
     chega ao app e a barra entra em falha — nada de exceção subindo para o
@@ -3202,7 +3332,7 @@ async def test_mpv_indisponivel_vira_toast_sem_traceback(monkeypatch):
 
         assert player.play(TrackInfo(video_id="v", source_url="http://s/a.mp3")) is False
 
-        assert toasts and toasts[0].startswith("Erro no player:")
+        assert toasts and toasts[0].startswith("Erro na reprodução:")
         assert "mpv indisponível" in toasts[0]
         # T12-R5: o toast do player também responde as 3 perguntas
         assert "A biblioteca e os downloads não foram afetados." in toasts[0]
@@ -3653,7 +3783,7 @@ async def test_estados_da_aba_downloads(monkeypatch):
         await pilot.pause()
         assert not message.display
         assert table.display and table.row_count == 1
-        assert "⬇️" in str(table.get_row_at(0))
+        assert "⬇︎" in str(table.get_row_at(0))
 
         # concluída + com falhas: as duas linhas convivem na tabela
         done = DownloadTask(video_id="b", title="Feita", id="t-ok")
@@ -3857,6 +3987,52 @@ async def test_barra_sem_faixa_e_volume_inicial_da_config(monkeypatch):
         app._handle_player_event(PlayerEvent(event="stop"))
         assert "Nada tocando" in str(info.render())
         assert " — " not in str(info.render())
+
+
+@pytest.mark.asyncio
+async def test_barra_progresso_determinado_sem_animacao_indeterminada():
+    """Fluidez: o progresso nunca entra no modo indeterminado do Textual.
+
+    Sem ``total``, a ``Bar`` interna do ``ProgressBar`` fica com
+    ``percentage=None`` e se autoatualiza a 15 fps para sempre — redesenho
+    contínuo da tela mesmo parado (stutter visível no terminal). Com
+    ``total=100``, o percentual é real, os relógios só repintam quando o
+    texto formatado muda, e ``stop`` zera a barra.
+    """
+    app = YTMusicTUI()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        bar = app.screen.query_one("#now-playing", NowPlayingBar)
+        progress = bar.query_one("#np-progress", ProgressBar)
+        current = bar.query_one("#np-time-current", Static)
+        total = bar.query_one("#np-time-total", Static)
+
+        assert progress.total == 100
+        assert progress.percentage == 0
+
+        bar.update_position(30, 200)
+        assert progress.percentage == pytest.approx(0.15)
+        assert "0:30" in str(current.render())
+        assert "3:20" in str(total.render())
+
+        seen: list[str] = []
+        original_update = current.update
+
+        def counting_update(text: str) -> None:
+            seen.append(text)
+            original_update(text)
+
+        current.update = counting_update  # type: ignore[method-assign]
+        bar.update_position(30.4, 200)  # mesmo segundo formatado: sem repintar
+        assert seen == []
+        bar.update_position(31, 200)
+        assert seen == ["0:31"]
+
+        app._handle_player_event(PlayerEvent(event="stop"))
+        assert progress.progress == 0
+        assert progress.percentage == 0
+        assert "0:00" in str(current.render())
+        assert "0:00" in str(total.render())
 
 
 @pytest.mark.asyncio
@@ -4251,7 +4427,7 @@ async def test_playlists_mostram_carregando_durante_leitura(monkeypatch):
 
         message = screen.query_one("#playlists-message", Static)
         assert message.display is True
-        assert "Carregando playlists..." in str(message.render())
+        assert "Carregando playlists…" in str(message.render())
 
         release.set()
         await screen.refresh_playlists().wait()

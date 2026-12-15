@@ -40,6 +40,20 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Interface desktop (Windows): janela nativa em PySide6. A TUI não depende
+# disto — o app desktop reaproveita `api`, `library` e `download`.
+desktop = ["PySide6-Essentials>=6.7,<7", "PySide6-Addons>=6.7,<7"]
+# MPRIS (Linux): anuncia org.mpris.MediaPlayer2.ytmusic_tui no barramento
+# de sessão (teclas de mídia, applet de som, playerctl). O build do
+# dbus-python exige libdbus-1-dev + compilador; o mainloop GLib
+# (dbus.mainloop.glib) exige PyGObject — em Debian/Ubuntu o python3-gi do
+# sistema costuma bastar, mas o extra declara os dois para venv limpo
+# funcionar. Linux-only e opcional: sem ele a TUI roda unchanged
+# (degradação silenciosa no start do serviço).
+mpris = [
+    "dbus-python>=1.3; sys_platform == 'linux'",
+    "PyGObject>=3.42; sys_platform == 'linux'",
+]
 dev = [
     "pytest>=7.4.0",
     "pytest-asyncio>=0.23.0",
@@ -57,6 +71,7 @@ Issues = "https://github.com/pr0sthetics/ytmusic-tui/issues"
 
 [project.scripts]
 ytmusic-tui = "ytmusic_tui.main:main"
+ytmusic-desktop = "ytmusic_tui.desktop.app:main"
 
 [build-system]
 requires = ["setuptools>=68.0", "wheel"]
@@ -86,9 +101,10 @@ check_untyped_defs = true
 
 # Bibliotecas de terceiros sem stubs/py.typed: o mypy não consegue analisar
 # `mpv` (python-mpv) nem `yt_dlp`; o uso de ambas é encapsulado em
-# `player/` e `download/`.
+# `player/` e `download/`. `dbus.*` idem: encapsulado em `mpris/service.py`
+# e importado tardiamente (extra opcional).
 [[tool.mypy.overrides]]
-module = ["mpv", "yt_dlp"]
+module = ["mpv", "yt_dlp", "PySide6.*", "dbus.*", "gi.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

@@ -674,6 +674,50 @@ def test_seek_without_track_is_refused(monkeypatch):
     assert p.get_position() == 0.0
 
 
+def test_seek_emits_seeked_once_with_clamped_target(monkeypatch):
+    """MPRIS: seek bem-sucedido emite ``seeked`` uma vez, com o alvo clampado.
+
+    Clientes externos (sinal Seeked do MPRIS) dependem deste evento para
+    redesenhar a posição; seek recusado ou que levanta no mpv não emite.
+    """
+    p, fake = _started_player(monkeypatch)
+    assert p.play(TrackInfo(video_id="v", source_url="http://s/a.mp3", duration=100.0)) is True
+
+    events: list[tuple[str, dict]] = []
+    p.on_event(lambda e: events.append((e.event, e.data)))
+
+    fake.time_pos = 10.0
+    assert p.seek(999.0) is True
+    assert fake.seeks[-1] == (99.5, "absolute")
+    seeked = [data for name, data in events if name == "seeked"]
+    assert seeked == [{"position": 99.5}]
+
+    # O relativo delega ao absoluto: exatamente um seeked por seek.
+    events.clear()
+    fake.time_pos = 90.0
+    assert p.seek_relative(10.0) is True
+    assert [data for name, data in events if name == "seeked"] == [{"position": 99.5}]
+
+
+def test_seek_that_raises_does_not_emit_seeked(monkeypatch):
+    """Se o mpv levanta no seek, posição não mudou: nada de ``seeked``."""
+
+    class _RaisingMpv(_FakeMpv):
+        def seek(self, amount, reference="relative"):
+            raise RuntimeError("mpv morto")
+
+    monkeypatch.setattr(player_mod.mpv, "MPV", _RaisingMpv)
+    p = MPVPlayer()
+    assert p.start() is True
+    assert p.play(TrackInfo(video_id="v", source_url="http://s/a.mp3", duration=100.0)) is True
+
+    events: list[str] = []
+    p.on_event(lambda e: events.append(e.event))
+
+    assert p.seek(10.0) is False
+    assert "seeked" not in events
+
+
 def test_play_resets_track_position(monkeypatch):
     """P02: a posição é da faixa — tocar de novo não herda o tempo antigo."""
     p, _ = _started_player(monkeypatch)

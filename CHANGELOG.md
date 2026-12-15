@@ -6,6 +6,71 @@ e o projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+### Adicionado
+
+- **Aba 🎨 Temas (T18):** `Ctrl+T` abre uma aba integrada com 27 temas
+  (8 do projeto + 19 embutidos do Textual), incluindo Catppuccin (4
+  variantes), Nord, Monokai, Solarized (escuro/claro), Kanagawa,
+  Everforest, Ayu, Nightfox, Gruvbox, Dracula, Tokyo Night, Rosé Pine,
+  Atom One e Flexoki. `↑`/`↓` faz prévia ao vivo; `Enter` aplica e grava
+  `theme` no `config.toml`; sair da aba sem confirmar volta ao tema salvo.
+  O tema escolhido é aplicado antes da tela principal montar.
+- **Temas do projeto:** GitHub Escuro (novo padrão, preserva o visual
+  anterior), GitHub Claro, Kanagawa, Everforest, Ayu Escuro, Nightfox,
+  Monokai Pro e Gruvbox Claro, com contraste de botões/cursor calculado
+  para cada paleta.
+- **CSS 100% orientado a tema:** o `app.tcss` deixou de fixar
+  `$background`, `$primary`, `$text` etc.; todas as telas, abas, modais,
+  listas, tabela de downloads e barra do player acompanham o tema ativo.
+- **Configuração `theme`:** documentada no `config.example.toml`; nome
+  vazio ou desconhecido cai no padrão sem impedir a abertura da TUI.
+- **App desktop para Windows (`ytmusic-desktop`, extra `desktop`):** janela
+  nativa em PySide6 que reaproveita `api`, `library` e `download` da TUI, com
+  Início, Busca (músicas, vídeos, álbuns e artistas), Biblioteca, Downloads e
+  Configurações. Toca pelo backend de mídia do próprio Windows (sem libmpv) e
+  instala o ffmpeg pelo próprio app quando falta.
+- **Visual do desktop igual ao da TUI:** paleta do tema GitHub Escuro, fonte
+  monoespaçada (Cascadia Mono/Consolas), cantos retos e o item ativo do menu
+  em bloco azul, como a seleção do terminal.
+- **Fila no desktop:** botão na barra do player abre um painel com a faixa
+  atual, as próximas (tocar, subir/descer, remover, limpar) e as já tocadas.
+  "Tocar a seguir" e "Adicionar à fila" no `⋯` e no botão direito de qualquer
+  lista de faixas.
+- **Músicas parecidas no desktop:** uma faixa avulsa da busca continua com a
+  rádio do YouTube Music (mesmo `SimilarPicker` da TUI) em vez de seguir a
+  lista de resultados; respeita `auto_similar`.
+- **Troca de faixa mais rápida no desktop:** o link de áudio da próxima faixa
+  (ou da próxima parecida) é resolvido enquanto a atual toca e fica em cache
+  por 4 h; o yt-dlp é carregado em segundo plano na abertura.
+- **MPRIS na TUI (Linux, extra opcional `[mpris]`):** a TUI se anuncia como
+  `org.mpris.MediaPlayer2.ytmusic_tui` no barramento de sessão — teclas de
+  mídia, applet de som e `playerctl` controlam play/pause/next/previous/
+  seek/volume/loop/shuffle sem focar o terminal. Núcleo puro testado sem
+  barramento (`mpris/core.py`), transporte em thread GLib separada com
+  comandos sempre despachados à thread da UI, degradação silenciosa sem o
+  extra ou sem barramento. Setting `mpris_enabled` (padrão ligado).
+
+### Corrigido
+
+- **Capas no desktop:** o carregador de capas quebrava ao avisar os widgets
+  (`TypeError` na lista de callbacks) e as capas nunca apareciam; álbuns da
+  biblioteca sem capa própria usam a capa da primeira faixa.
+- **`ytmusic-desktop.cmd`:** abre o app com `pythonw` (sem janela do cmd
+  aberta junto); `--debug` mostra os logs no terminal.
+- **`uv.lock`** atualizado com o extra `desktop` (PySide6); o CI usava
+  `--locked` e falhava com o lock desatualizado.
+- **Performance em idle:** a barra de progresso passou a ser determinada
+  — fim da animação indeterminada a 15 fps em idle — e os relógios
+  (tempo atual/total) só redesenham quando o segundo exibido muda,
+  sem repaint redundante.
+- **Glifos com VS15:** a lista de temas, os ícones de download e as
+  mensagens usam VS15 (apresentação de texto) em vez de VS16,
+  corrigindo o deslocamento de 1 célula na prévia da aba Temas em
+  terminais como GNOME Terminal/VTE.
+- **Amostra da prévia de tema:** sem glifos geométricos ambíguos
+  (▶/▰▱ substituídos por texto/box-drawing), evitando larguras
+  inconsistentes entre terminais.
+
 ## [0.4.0] - 2026-10-27
 
 ### Adicionado

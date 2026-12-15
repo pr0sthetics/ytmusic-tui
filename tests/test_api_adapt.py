@@ -15,11 +15,12 @@ from ytmusic_tui.api.adapt import (
     _ensure_result_list,
     album_detail_from_raw,
     album_from_raw,
+    artist_detail_from_raw,
     radio_tracks_from_raw,
     search_result_from_raws,
     track_from_raw,
 )
-from ytmusic_tui.api.models import Album, AlbumDetail, SearchResult, Track
+from ytmusic_tui.api.models import Album, AlbumDetail, ArtistDetail, SearchResult, Track
 from ytmusic_tui.errors import InvalidResponseError
 
 # ===== Track =====
@@ -264,6 +265,309 @@ def test_album_detail_tracks_invalidos():
 
     with pytest.raises(InvalidResponseError, match="campo 'tracks\\[\\]' esperado dict"):
         album_detail_from_raw({"browseId": "b", "title": "x", "tracks": [1]})
+
+
+# ===== ArtistDetail e artist_detail_from_raw (get_artist) =====
+
+
+def test_artist_detail_from_raw_completo():
+    """``get_artist`` cru vira ArtistDetail: populares + álbuns/singles."""
+    detail = artist_detail_from_raw(
+        {
+            "channelId": "UC-artista",
+            "name": "Artista X",
+            "subscribers": "1,2 mi",
+            "description": "Descrição do canal",
+            "songs": {
+                "results": [
+                    {
+                        "videoId": "v1",
+                        "title": "Popular 1",
+                        "artist": "Artista X",  # forma singular do get_artist (A2)
+                        "duration": "3:00",
+                        "duration_seconds": 180,
+                        "album": {"name": "Álbum Y", "id": "MPREb1"},
+                        "thumbnails": [
+                            {"url": "http://x/small.jpg"},
+                            {"url": "http://x/big.jpg"},
+                        ],
+                    },
+                    {"videoId": "v2", "title": "Popular 2", "duration": "2:30"},
+                    {"title": "sem videoId"},  # não tocável: descartada
+                    "lixo",  # não-dict: ignorado
+                ]
+            },
+            "albums": {
+                "results": [
+                    {
+                        "browseId": "MPREb1",
+                        "title": "Álbum Y",
+                        "year": "2019",
+                        "type": "Album",
+                        "artists": [{"name": "Artista X"}],
+                        "thumbnails": [
+                            {"url": "http://x/album-small.jpg"},
+                            {"url": "http://x/album-big.jpg"},
+                        ],
+                    },
+                    {"browseId": "MPREb2", "title": "EP Z", "year": "2020", "type": "EP"},
+                ]
+            },
+            "singles": {
+                "results": [
+                    # browseId repetido entre álbuns e singles: fica a 1ª ocorrência.
+                    {
+                        "browseId": "MPREb1",
+                        "title": "Álbum Y (rep)",
+                        "year": "2019",
+                        "type": "Single",
+                    },
+                    {
+                        "browseId": "MPREs1",
+                        "title": "Single S",
+                        "year": "2021",
+                        "type": "Single",
+                        "artists": [{"name": "Artista X"}],
+                        "thumbnails": [{"url": "http://x/single.jpg"}],
+                    },
+                ]
+            },
+        }
+    )
+
+    assert detail == ArtistDetail(
+        browse_id="UC-artista",
+        name="Artista X",
+        subscribers="1,2 mi",
+        description="Descrição do canal",
+        tracks=(
+            Track(
+                video_id="v1",
+                title="Popular 1",
+                artists=("Artista X",),
+                duration_text="3:00",
+                duration_seconds=180,
+                album_name="Álbum Y",
+                album_id="MPREb1",
+                thumbnail_url="http://x/big.jpg",
+            ),
+            Track(
+                video_id="v2",
+                title="Popular 2",
+                duration_text="2:30",
+                duration_seconds=150,
+            ),
+        ),
+        albums=(
+            Album(
+                browse_id="MPREb1",
+                title="Álbum Y",
+                artists=("Artista X",),
+                year="2019",
+                kind="Album",
+                thumbnail_url="http://x/album-big.jpg",
+            ),
+            Album(browse_id="MPREb2", title="EP Z", year="2020", kind="EP"),
+            Album(
+                browse_id="MPREs1",
+                title="Single S",
+                artists=("Artista X",),
+                year="2021",
+                kind="Single",
+                thumbnail_url="http://x/single.jpg",
+            ),
+        ),
+    )
+
+
+def test_artist_detail_album_year_int_vira_str():
+    """``year`` int do artista coage para str, como em ``album_from_raw``."""
+    detail = artist_detail_from_raw(
+        {
+            "channelId": "UC1",
+            "name": "Artista",
+            "albums": {
+                "results": [
+                    {"browseId": "b1", "title": "Antigo", "year": 2019, "type": "Album"},
+                ]
+            },
+        }
+    )
+
+    assert detail.albums == (Album(browse_id="b1", title="Antigo", year="2019", kind="Album"),)
+
+
+def test_artist_detail_deduplica_albuns_e_singles_por_browse_id():
+    """Repetição dentro e entre as listas colapsa no primeiro browseId visto."""
+    detail = artist_detail_from_raw(
+        {
+            "channelId": "UC1",
+            "name": "Artista",
+            "albums": {
+                "results": [
+                    {"browseId": "b1", "title": "Primeiro", "year": "2019", "type": "Album"},
+                    {"browseId": "b2", "title": "Segundo", "year": "2020", "type": "Album"},
+                    {
+                        "browseId": "b1",
+                        "title": "Primeiro repetido",
+                        "year": "2019",
+                        "type": "Album",
+                    },
+                    {"title": "Sem browseId"},  # não navegável: descartado
+                    {"browseId": "", "title": "Id vazio"},  # idem
+                    "lixo",
+                ]
+            },
+            "singles": {
+                "results": [
+                    {"browseId": "b2", "title": "Segundo como single", "type": "Single"},
+                    {"browseId": "b3", "title": "Terceiro", "type": "Single"},
+                ]
+            },
+        }
+    )
+
+    assert [(album.browse_id, album.title) for album in detail.albums] == [
+        ("b1", "Primeiro"),
+        ("b2", "Segundo"),
+        ("b3", "Terceiro"),
+    ]
+    assert detail.albums[0].kind == "Album"  # 1ª ocorrência vence a repetição
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ({}, ArtistDetail(browse_id="", name="")),
+        (
+            {"channelId": "UC1", "name": "Artista"},
+            ArtistDetail(browse_id="UC1", name="Artista"),
+        ),
+        (
+            {"songs": {}, "albums": {}, "singles": {}},
+            ArtistDetail(browse_id="", name=""),
+        ),
+        (
+            {"songs": {"results": []}, "albums": {"results": []}, "singles": {"results": []}},
+            ArtistDetail(browse_id="", name=""),
+        ),
+        (
+            {"songs": None, "albums": None, "singles": None},
+            ArtistDetail(browse_id="", name=""),
+        ),
+        (
+            # ``results`` presente mas não-lista é ignorado, sem crashar.
+            {"songs": {"results": "x"}, "albums": {"results": None}, "singles": {"results": 42}},
+            ArtistDetail(browse_id="", name=""),
+        ),
+        (
+            # None em campo do perfil vale como ausente (valor explícito "").
+            {"name": None, "subscribers": None, "description": None},
+            ArtistDetail(browse_id="", name=""),
+        ),
+    ],
+    ids=[
+        "vazio",
+        "so-perfil",
+        "blocos-vazios",
+        "resultados-vazios",
+        "blocos-none",
+        "resultados-nao-lista",
+        "perfil-none",
+    ],
+)
+def test_artist_detail_from_raw_minimo_ou_vazio_nao_quebra(raw, expected):
+    """Payload mínimo/vazio vira modelo explícito — nada de KeyError."""
+    assert artist_detail_from_raw(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "raw, snippet",
+    [
+        ([], "esperado dict, recebido list"),
+        ("x", "esperado dict, recebido str"),
+        (None, "esperado dict, recebido NoneType"),
+        (42, "esperado dict, recebido int"),
+    ],
+    ids=["lista", "str", "none", "int"],
+)
+def test_artist_detail_from_raw_rejeita_nao_dict(raw, snippet):
+    with pytest.raises(InvalidResponseError, match=re.escape(snippet)):
+        artist_detail_from_raw(raw)
+
+
+INVALID_ARTISTS: list[tuple[dict, str]] = [
+    ({"channelId": 5}, "campo 'channelId' esperado str, recebido int"),
+    ({"name": 5}, "campo 'name' esperado str, recebido int"),
+    ({"subscribers": 123}, "campo 'subscribers' esperado str, recebido int"),
+    ({"description": 5}, "campo 'description' esperado str, recebido int"),
+    (
+        {"albums": {"results": [{"browseId": 5, "title": "T"}]}},
+        "campo 'browseId' esperado str, recebido int",
+    ),
+    (
+        {"songs": {"results": [{"videoId": 5}]}},
+        "campo 'videoId' esperado str, recebido int",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "raw, snippet",
+    INVALID_ARTISTS,
+    ids=[snippet.split(" esperado")[0].replace("campo ", "") for _, snippet in INVALID_ARTISTS],
+)
+def test_artist_detail_campo_invalido(raw, snippet):
+    """Presente-com-tipo-errado é fora do contrato (regra ausente × inválido)."""
+    with pytest.raises(InvalidResponseError, match=re.escape(snippet)):
+        artist_detail_from_raw(raw)
+
+
+def test_artist_detail_payload_round_trip_e_json_safe():
+    """ArtistDetail fecha o ciclo to_payload/from_payload via JSON (cache)."""
+    detail = ArtistDetail(
+        browse_id="UC1",
+        name="Artista",
+        subscribers="10 mi",
+        description="Desc",
+        tracks=(Track(video_id="v1", title="T", artists=("A",), duration_seconds=60),),
+        albums=(
+            Album(
+                browse_id="b1",
+                title="Álbum",
+                year="2019",
+                kind="Single",
+                thumbnail_url="http://x/capa.jpg",
+            ),
+        ),
+    )
+
+    payload = json.loads(json.dumps(detail.to_payload()))  # precisa ser JSON-safe
+
+    assert ArtistDetail.from_payload(payload) == detail
+
+
+def test_artist_detail_from_payload_tolera_extras_e_ausentes():
+    """Leitura do cache: extra é ignorado, lixo é filtrado, ausente é ""/()."""
+    assert ArtistDetail.from_payload({}) == ArtistDetail(browse_id="", name="")
+    assert ArtistDetail.from_payload(
+        {
+            "browse_id": "UC1",
+            "name": "Artista",
+            "extra": 1,
+            "tracks": [{"video_id": "v1"}, "lixo"],
+            "albums": [{"browse_id": "b1"}, 7],
+        }
+    ) == ArtistDetail(
+        browse_id="UC1",
+        name="Artista",
+        tracks=(Track(video_id="v1", title=""),),
+        albums=(Album(browse_id="b1", title=""),),
+    )
+    # Tipo errado no payload (cache nosso, mas leitura não explode) vira default.
+    assert ArtistDetail.from_payload(
+        {"browse_id": 1, "name": None, "tracks": "x", "albums": None}
+    ) == ArtistDetail(browse_id="", name="")
 
 
 # ===== SearchResult =====

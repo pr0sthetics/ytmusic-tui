@@ -18,12 +18,13 @@ adaptadores não têm I/O: o teste cobre cada regra offline.
 
 from typing import Any
 
-from ytmusic_tui.api.models import Album, AlbumDetail, SearchResult, Track
+from ytmusic_tui.api.models import Album, AlbumDetail, ArtistDetail, SearchResult, Track
 from ytmusic_tui.errors import InvalidResponseError
 
 __all__ = [
     "album_detail_from_raw",
     "album_from_raw",
+    "artist_detail_from_raw",
     "radio_tracks_from_raw",
     "search_result_from_raws",
     "track_from_raw",
@@ -199,6 +200,68 @@ def _parse_duration(text: str) -> int | None:
     for value in values:
         seconds = seconds * 60 + value
     return seconds
+
+
+def artist_detail_from_raw(raw: Any) -> ArtistDetail:
+    """Adapta ``get_artist`` para o modelo interno (T10-R1).
+
+    O serviço devolve as faixas populares em ``songs.results`` e os
+    lançamentos em ``albums.results`` + ``singles.results`` (as duas listas
+    se repetem às vezes). Entradas sem ``videoId``/``browseId`` são
+    descartadas: não são tocáveis nem navegáveis.
+    """
+    if not isinstance(raw, dict):
+        raise InvalidResponseError(
+            f"resposta inesperada da API: esperado dict, recebido {type(raw).__name__}"
+        )
+
+    tracks: list[Track] = []
+    songs = raw.get("songs")
+    if isinstance(songs, dict):
+        results = songs.get("results")
+        if isinstance(results, list):
+            for item in results:
+                if not isinstance(item, dict):
+                    continue
+                track = track_from_raw(item)
+                if track.video_id:
+                    tracks.append(track)
+
+    albums: list[Album] = []
+    seen: set[str] = set()
+    for key in ("albums", "singles"):
+        block = raw.get(key)
+        if not isinstance(block, dict):
+            continue
+        results = block.get("results")
+        if not isinstance(results, list):
+            continue
+        for item in results:
+            if not isinstance(item, dict):
+                continue
+            browse_id = _str_field(item, "browseId")
+            if not browse_id or browse_id in seen:
+                continue
+            seen.add(browse_id)
+            albums.append(
+                Album(
+                    browse_id=browse_id,
+                    title=_str_field(item, "title"),
+                    artists=_artists_field(item),
+                    year=_year_field(item),
+                    kind=_str_field(item, "type"),
+                    thumbnail_url=_thumbnail_field(item),
+                )
+            )
+
+    return ArtistDetail(
+        browse_id=_str_field(raw, "channelId"),
+        name=_str_field(raw, "name"),
+        subscribers=_str_field(raw, "subscribers"),
+        description=_str_field(raw, "description"),
+        tracks=tuple(tracks),
+        albums=tuple(albums),
+    )
 
 
 def track_from_raw(raw: dict[str, Any]) -> Track:

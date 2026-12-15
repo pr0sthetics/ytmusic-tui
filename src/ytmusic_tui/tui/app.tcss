@@ -83,7 +83,7 @@ Screen {
 
 #downloads-table > .datatable--header {
     background: $primary;
-    color: $text;
+    color: $button-color-foreground;
 }
 
 #downloads-table > .datatable--cursor {
@@ -96,12 +96,86 @@ Screen {
     overflow-y: auto;
 }
 
+/* Aba 🎨 Temas: lista à esquerda, prévia ao vivo à direita */
+#themes-body {
+    height: 1fr;
+    margin: 1;
+}
+
+#themes-list-panel {
+    width: 2fr;
+    min-width: 24;
+    height: 1fr;
+}
+
+#themes-preview-panel {
+    width: 3fr;
+    height: 1fr;
+    margin-left: 1;
+    padding: 1 2;
+    background: $surface;
+    border: solid $secondary;
+    overflow-y: auto;
+}
+
+#theme-list {
+    height: 1fr;
+    margin-top: 1;
+}
+
+#theme-preview {
+    height: auto;
+}
+
+#themes-hint,
+#themes-footer {
+    color: $text-muted;
+}
+
+#themes-footer {
+    height: 1;
+    padding: 0 1;
+}
+
+/* Terminal baixo (< 30 linhas, classe via MainScreen.on_resize): em
+   80×24 a prévia (15 linhas) só tinha 8 visíveis — o painel 1fr perdia
+   borda (2), padding (2) e as margens de título/corpo — e o restante
+   (Título/Artista/progresso/Salvar) sumia abaixo dos swatches. Estes
+   ajustes tiram só o chrome da aba Temas para a prévia caber inteira
+   sem scroll; o título da aba sai (a aba ativa já diz "Temas"), mas
+   dica e rodapé continuam visíveis. Em 90×30+ a classe não entra e o
+   layout fica pixel-idêntico ao atual. */
+MainScreen.themes-compact #tab-themes .section-title {
+    display: none;
+}
+
+MainScreen.themes-compact #themes-body {
+    margin: 0 1;
+}
+
+MainScreen.themes-compact #themes-preview-panel {
+    padding: 0 1;
+    border: none;
+}
+
+MainScreen.themes-compact #theme-list {
+    margin-top: 0;
+}
+
+/* Terminal estreito (< 90 colunas, classe via MainScreen.on_resize):
+   as abas visíveis somam 85 células com padding 0 2 e a barra rola,
+   clipando a primeira ("Playlists" → "laylists"). padding 0 1 libera
+   2 células por aba — suficiente para 80 colunas — sem tocar em 90+. */
+MainScreen.tabs-compact Tabs Tab {
+    padding: 0 1;
+}
+
 #settings-content Collapsible {
     margin: 1 0;
     border: solid $secondary;
 }
 
-#settings-content Collapsible > .collapsible--title {
+#settings-content Collapsible > CollapsibleTitle {
     background: $surface;
     padding: 0 1;
     text-style: bold;
@@ -189,20 +263,16 @@ ScrollableContainer > .scrollbar {
     background: $surface;
 }
 
-ScrollableContainer > .scrollbar .slider {
-    background: $primary;
-}
-
 /* DataTable */
 DataTable {
     background: $surface;
 }
 
-DataTable > .datatable--row:hover {
+DataTable > .datatable--hover {
     background: $primary 20%;
 }
 
-DataTable > .datatable--row:focus {
+DataTable:focus > .datatable--cursor {
     background: $primary 30%;
 }
 
@@ -218,6 +288,19 @@ Tabs Tab {
 
 Tabs Tab.-active {
     color: $primary;
+    text-style: bold;
+}
+
+/* Com a barra focada, o DEFAULT_CSS do Textual pinta o bloco da aba ativa
+   com background: $block-cursor-background (a cor primária nos temas do
+   catálogo) — sem esta regra, o color: $primary acima vencia o
+   $block-cursor-foreground do Textual e o rótulo ficava fg == bg,
+   invisível (só o emoji, colorido pela fonte, aparecia). O par
+   block-cursor-* é o contraste que o próprio Textual define para esse
+   estado, então ele volta a valer inteiro aqui. */
+Tabs:focus Tab.-active {
+    color: $block-cursor-foreground;
+    background: $block-cursor-background;
     text-style: bold;
 }
 
@@ -245,7 +328,7 @@ ListView > ListItem:hover {
     background: $primary 20%;
 }
 
-ListView > ListItem.--highlight {
+ListView > ListItem.-highlight {
     background: $primary 30%;
 }
 
@@ -254,14 +337,14 @@ Button {
     border: solid $secondary;
 }
 
-Button.--primary {
+Button.-primary {
     background: $primary;
-    color: $text;
+    color: $button-color-foreground;
 }
 
-Button.--error {
+Button.-error {
     background: $error;
-    color: $text;
+    color: $button-color-foreground;
 }
 
 /* Input */
@@ -290,7 +373,7 @@ Collapsible {
     border: solid $secondary;
 }
 
-Collapsible > .collapsible--title {
+Collapsible > CollapsibleTitle {
     background: $background;
     padding: 0 1;
 }
@@ -427,16 +510,9 @@ ErrorDetailScreen {
     height: auto;
 }
 
-/* Custom colors for dark theme */
-$background: #0d1117;
-$surface: #161b22;
-$primary: #58a6ff;
-$secondary: #30363d;
-$text: #e6edf3;
-$text-muted: #8b949e;
-$error: #f85149;
-$success: #3fb950;
-$warning: #d29922;
+/* As cores agora vêm do tema ativo (aba 🎨 Temas): o app.tcss só usa
+   variáveis ($background, $primary, $text, ...). Não fixe cores aqui —
+   isso impediria a troca de tema de mudar a interface inteira. */
 /* Fila de reprodução (Fase 2/P01) */
 QueueScreen {
     align: center middle;

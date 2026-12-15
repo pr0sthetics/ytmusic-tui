@@ -337,6 +337,12 @@ class NowPlayingBar(Static):
         # A16: o volume inicial vem da configuração, não de um "50%" fixo —
         # a barra não pode mentir entre o mount e o primeiro ``play``.
         self._initial_volume = max(0, min(100, volume))
+        # Textos já pintados nos relógios da barra (nasceram "0:00" no
+        # compose): ``update_position`` roda a cada tick do mpv, mas o
+        # texto formatado só muda 1x/s — repetir ``Static.update`` com o
+        # mesmo conteúdo só agenda redesenho à toa.
+        self._last_current_text = "0:00"
+        self._last_total_text = "0:00"
 
     def _child(self, selector: str, expect_type: type[_WidgetT]) -> _WidgetT | None:
         """Filho por seletor — ou ``None`` se a subárvore já foi podada (Q20).
@@ -362,7 +368,13 @@ class NowPlayingBar(Static):
             ),
             Horizontal(
                 Static("0:00", id="np-time-current"),
-                ProgressBar(id="np-progress", show_percentage=False, show_eta=False),
+                # total=100 é obrigatória: sem total, o ProgressBar do
+                # Textual fica indeterminado e sua `Bar` interna se
+                # autoatualiza a 15 fps para sempre (percentage=None) —
+                # redesenho contínuo da tela mesmo parado. Com total,
+                # `progress` abaixo é percentual (0–100) e a barra só
+                # repinta quando o percentual muda de fato.
+                ProgressBar(total=100, id="np-progress", show_percentage=False, show_eta=False),
                 Static("0:00", id="np-time-total"),
                 id="np-progress-container",
             ),
@@ -403,6 +415,10 @@ class NowPlayingBar(Static):
             info.update(artist)
         else:
             info.update("Nada tocando")
+        if not (track.title or track.artist or track.video_id):
+            # Sem faixa (stop/fim): a barra não pode seguir mostrando a
+            # posição e o progresso da faixa anterior.
+            self.update_position(0, 0)
 
     def on_resize(self, event: events.Resize) -> None:
         """Adapta a barra ao tamanho do terminal (T12-R6).
@@ -431,10 +447,14 @@ class NowPlayingBar(Static):
 
         if progress is not None:
             progress.progress = (position / duration * 100) if duration > 0 else 0
-        if time_current is not None:
-            time_current.update(self._format_time(position))
-        if time_total is not None:
-            time_total.update(self._format_time(duration))
+        current_text = self._format_time(position)
+        if time_current is not None and current_text != self._last_current_text:
+            time_current.update(current_text)
+        self._last_current_text = current_text
+        total_text = self._format_time(duration)
+        if time_total is not None and total_text != self._last_total_text:
+            time_total.update(total_text)
+        self._last_total_text = total_text
 
     def update_state(self, state: PlayerState) -> None:
         """Atualiza o botão play/pause e o texto de estado (§12.2/T11-R3).
@@ -449,11 +469,11 @@ class NowPlayingBar(Static):
         btn = self._child("#btn-play-pause", Button)
         if btn is not None:
             if state == PlayerState.PLAYING:
-                btn.label = "⏸"
+                btn.label = "⏸︎"
             elif state == PlayerState.LOADING:
                 btn.label = "⏳"
             elif state == PlayerState.ERROR:
-                btn.label = "⚠"
+                btn.label = "⚠︎"
             else:
                 btn.label = "▶"
         info = self._child("#np-info", Static)

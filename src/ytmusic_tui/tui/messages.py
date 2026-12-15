@@ -48,9 +48,25 @@ _KEY_NAMES = {
     "comma": ",",
     "full_stop": ".",
     "plus": "+",
-    "equals_sign": "+",
+    "equals_sign": "=",
     "minus": "-",
 }
+
+
+def _format_key_part(part: str, *, standalone: bool) -> str:
+    """Formata um componente de ``Binding.key`` (sem ``+``/``,``)."""
+    if part in _KEY_NAMES:
+        return _KEY_NAMES[part]
+    if len(part) == 1 and part.isalpha() and part.isupper():
+        return f"Shift+{part}"
+    if part.startswith("f") and part[1:].isdigit():
+        return part.upper()
+    if len(part) == 1:
+        # Letra solta minúscula é a tecla real (``a`` ≠ Shift+``A`` no
+        # Textual); em combinação (``ctrl+q``) a maiúscula é só convenção
+        # de exibição, sem colisão com binding real.
+        return part if standalone else part.upper()
+    return part.capitalize()
 
 
 def format_key(key: str) -> str:
@@ -58,20 +74,17 @@ def format_key(key: str) -> str:
 
     ``ctrl+q`` → ``Ctrl+Q``; letra maiúscula isolada é, no Textual, a
     combinação com Shift (``P`` → ``Shift+P``) — sem isso a ajuda mostraria
-    ``P`` duplicado para ``p``/``P`` (correção do F1 pós-BUG-01).
+    ``P`` duplicado para ``p``/``P`` (correção do F1 pós-BUG-01). Letra
+    minúscula isolada aparece minúscula (``a``), pela mesma razão.
+    Vírgula separa aliases da mesma ação e eles são unidos com ``/``
+    (``plus,equals_sign`` → ``+/=``).
     """
-    parts = []
-    for part in key.split("+"):
-        if part in _KEY_NAMES:
-            token = _KEY_NAMES[part]
-        elif len(part) == 1 and part.isalpha() and part.isupper():
-            token = f"Shift+{part}"
-        elif len(part) == 1 or (part.startswith("f") and part[1:].isdigit()):
-            token = part.upper()
-        else:
-            token = part.capitalize()
-        parts.append(token)
-    return "+".join(parts)
+    aliases = []
+    for alias in key.split(","):
+        parts = alias.split("+")
+        standalone = len(parts) == 1
+        aliases.append("+".join(_format_key_part(part, standalone=standalone) for part in parts))
+    return "/".join(aliases)
 
 
 def _as_binding(entry: BindingType) -> Binding:
@@ -121,7 +134,7 @@ def confirm_discard_message(title: str) -> str:
 # ===== Erros em 3 partes (T12-R5) =====
 
 #: Marcadores estáveis das partes 2 e 3 (a parte 1 abre a mensagem).
-ERROR_PRESERVED_MARK = "🛡️"
+ERROR_PRESERVED_MARK = "🛡︎"
 ERROR_NEXT_MARK = "▶"
 
 #: Parte 2 padrão de quem falha sem tocar em dado local (busca/álbum).
@@ -173,7 +186,7 @@ def album_error(detail: str) -> str:
 def player_error(message: str) -> str:
     """Falha do player em 3 partes (T12-R5)."""
     return format_error(
-        f"Erro no player: {message}",
+        f"Erro na reprodução: {message}",
         preserved="A biblioteca e os downloads não foram afetados.",
         next_action="Escolha outra faixa ou tente de novo.",
     )
@@ -206,7 +219,7 @@ def library_write_error(detail: str) -> str:
 
 # --- Reprodução ---
 NO_TRACK_PLAYING = "Nenhuma faixa em reprodução"
-TRACK_WITHOUT_VIDEO_ID = "Faixa sem videoId; não é possível reproduzir"
+TRACK_WITHOUT_VIDEO_ID = "Faixa sem identificador; não é possível reproduzir"
 
 
 def play_started(title: str) -> str:
@@ -214,33 +227,35 @@ def play_started(title: str) -> str:
 
 
 def playback_error(detail: str) -> str:
-    return f"⚠️ {detail}"
+    return f"⚠︎ {detail}"
 
 
 # --- Busca e aba 💿 Álbum ---
-SEARCH_STARTING = "Buscando..."
+SEARCH_STARTING = "Buscando…"
 SEARCH_NO_RESULTS = "Nenhum resultado encontrado."
 SEARCH_ERROR_TITLE = "Erro na busca"
 SEARCH_INIT_DETAIL = "não foi possível inicializar a conexão com o YouTube Music"
 SEARCH_INIT_NEXT = "Verifique a rede e tente de novo."
-ALBUM_LOADING = "Carregando álbum..."
+ALBUM_LOADING = "Carregando álbum…"
 ALBUM_EMPTY = "Álbum sem faixas disponíveis."
 ALBUM_ERROR_TITLE = "Erro ao carregar álbum"
 ALBUM_WITHOUT_ID = "Álbum sem identificador; não é possível abrir"
-ALBUM_REQUIRED = "Nenhum álbum aberto — selecione um álbum na busca"
+ALBUM_REQUIRED = "Nenhum álbum aberto — selecione um álbum na busca."
 
 # --- Downloads ---
-RETRY_REQUIRES_INTERRUPTED = "Selecione um download interrompido (⏸️) na aba downloads para retomar"
+RETRY_REQUIRES_INTERRUPTED = (
+    "Selecione um download interrompido (⏸︎) na aba 📥 Downloads para retomar"
+)
 RETRY_REQUIRES_INTERRUPTED_OR_FAILED = (
-    "Selecione um download interrompido (⏸️) ou com falha (❌) na aba downloads para retomar"
+    "Selecione um download interrompido (⏸︎) ou com falha (❌) na aba 📥 Downloads para retomar"
 )
 DISCARD_REQUIRES_INTERRUPTED = (
-    "Selecione um download interrompido (⏸️) na aba downloads para descartar"
+    "Selecione um download interrompido (⏸︎) na aba 📥 Downloads para descartar"
 )
-RETRY_FAILED = "Não foi possível retomar o download"
-DISCARD_FAILED = "Não foi possível descartar o download"
-CANCEL_REQUIRES_ACTIVE = "Selecione um download pendente (⏳) ou em andamento (⬇️) para cancelar"
-CANCEL_FAILED = "Não foi possível cancelar — a tarefa já terminou ou está validando o arquivo"
+RETRY_FAILED = "Não foi possível retomar o download."
+DISCARD_FAILED = "Não foi possível descartar o download."
+CANCEL_REQUIRES_ACTIVE = "Selecione um download pendente (⏳) ou em andamento (⬇︎) para cancelar"
+CANCEL_FAILED = "Não foi possível cancelar — a tarefa já terminou ou está validando o arquivo."
 NO_DOWNLOAD_ERROR = "Esta tarefa não tem detalhe de erro"
 ALBUM_NO_TRACKS = "Álbum sem faixas para baixar"
 ALBUM_NOTHING_NEW = "nada novo para baixar"
@@ -263,13 +278,13 @@ def retrying_download(title: str) -> str:
 
 def discarded_download(title: str, removed: int) -> str:
     detail = f" — {removed} temporário(s) removido(s)" if removed else ""
-    return f"🗑️ Download descartado: {title}{detail}"
+    return f"🗑︎ Download descartado: {title}{detail}"
 
 
 def interrupted_downloads(count: int) -> str:
     return (
-        f"⏸️ {count} download(s) interrompido(s) — aba 📥: "
-        "selecione e use r (retomar) ou d (descartar)"
+        f"⏸︎ {count} download(s) interrompido(s) — aba 📥: "
+        "selecione e use r (retomar) ou d (descartar)."
     )
 
 
@@ -303,7 +318,7 @@ def download_completed(title: str) -> str:
 
 def download_existing_adopted(title: str) -> str:
     """Desfecho Q2(a)/R8: arquivo do destino já existia — registrado sem baixar."""
-    return f"♻️ Já existia — validado e registrado sem baixar: {title}"
+    return f"♻︎ Já existia — validado e registrado sem baixar: {title}"
 
 
 #: Rótulo curto do mesmo desfecho na tabela de downloads (coluna Desfecho).
@@ -314,14 +329,27 @@ def download_cancelled(title: str) -> str:
     return f"Download cancelado: {title}"
 
 
+# --- Temas (aba 🎨) ---
+THEME_DARK = "Escuro"
+THEME_LIGHT = "Claro"
+THEME_CUSTOM = "personalizado"
+THEME_BUILTIN = "embutido"
+THEMES_HINT = "Escolha um tema — a prévia muda ao vivo."
+THEMES_FOOTER = "↑/↓ prévia ao vivo · Enter aplica e salva · Ctrl+T abre esta aba"
+
+
+def theme_applied(name: str) -> str:
+    return f"🎨 Tema aplicado: {name}"
+
+
 # --- Biblioteca local ---
 LIBRARY_EMPTY_TEXT = (
     "Nenhuma faixa na biblioteca local ainda.\nBaixe músicas com Ctrl+D durante a reprodução."
 )
-LIBRARY_LOADING_TEXT = "Carregando biblioteca local..."
-LIBRARY_UNAVAILABLE_TOAST = "⚠️ Falha ao carregar a biblioteca local — detalhes no log"
-LIBRARY_LIKE_NEEDS_DOWNLOAD = "Baixe a faixa primeiro (Ctrl+D) para curtí-la na biblioteca local"
-LIKE_ADDED = "❤️ Curtida (local)"
+LIBRARY_LOADING_TEXT = "Carregando biblioteca local…"
+LIBRARY_UNAVAILABLE_TOAST = "⚠︎ Falha ao carregar a biblioteca local — detalhes no log"
+LIBRARY_LIKE_NEEDS_DOWNLOAD = "Baixe a faixa primeiro (Ctrl+D) para curtí-la na biblioteca local."
+LIKE_ADDED = "❤︎ Curtida (local)"
 LIKE_REMOVED = "Removida das curtidas (local)"
 
 
@@ -331,9 +359,9 @@ def library_limit_notice(shown: int, total: int, label: str) -> str:
 
 
 # --- Playlists locais (T17.1/R3) ---
-PLAYLISTS_EMPTY_TEXT = "Nenhuma playlist ainda.\nUse N para criar a primeira."
-PLAYLISTS_LOADING_TEXT = "Carregando playlists..."
-PLAYLIST_LOADING_TEXT = "Carregando playlist..."
+PLAYLISTS_EMPTY_TEXT = "Nenhuma playlist ainda.\nUse n para criar a primeira."
+PLAYLISTS_LOADING_TEXT = "Carregando playlists…"
+PLAYLIST_LOADING_TEXT = "Carregando playlist…"
 PLAYLIST_EMPTY_TEXT = "Playlist vazia.\nNa Biblioteca, selecione faixas e use p para adicionar."
 PLAYLIST_NEW_PROMPT = "Nova playlist — nome:"
 PLAYLIST_RENAME_PROMPT = "Renomear playlist — novo nome:"
@@ -342,7 +370,7 @@ PLAYLIST_NAME_REQUIRED = "O nome não pode ficar vazio."
 PLAYLIST_RENAME_FAILED = "Não foi possível renomear — a playlist sumiu ou é de sistema."
 PLAYLIST_DELETE_FAILED = "Não foi possível excluir — a playlist sumiu ou é de sistema."
 PLAYLIST_REORDER_FAILED = "Não foi possível reordenar a playlist."
-PLAYLISTS_UNAVAILABLE_TOAST = "⚠️ Falha ao carregar as playlists — detalhes no log"
+PLAYLISTS_UNAVAILABLE_TOAST = "⚠︎ Falha ao carregar as playlists — detalhes no log"
 
 # ===== Fila de reprodução (Fase 2/P01) =====
 
@@ -360,8 +388,8 @@ def queue_item_label(item: Any, mark: str) -> str:
     return f"{mark} {title} — {artist}" if artist else f"{mark} {title}"
 
 
-SHUFFLE_ON = "🔀 Shuffle ligado"
-SHUFFLE_OFF = "🔀 Shuffle desligado"
+SHUFFLE_ON = "🔀 Aleatório ligado"
+SHUFFLE_OFF = "🔀 Aleatório desligado"
 
 #: Rádio automática (P05): feedback honesto enquanto a fila está no fim.
 SIMILAR_SEARCHING = "📻 Buscando músicas parecidas…"
@@ -390,7 +418,7 @@ def playlist_renamed(name: str) -> str:
 
 
 def playlist_deleted(name: str) -> str:
-    return f"🗑 Playlist excluída: {name}"
+    return f"🗑︎ Playlist excluída: {name}"
 
 
 def confirm_delete_playlist(name: str, track_count: int) -> str:
@@ -414,7 +442,7 @@ def playlist_move_edge(*, up: bool) -> str:
 def playlists_unavailable(reason: str, log_path: str) -> str:
     """Falha de leitura das playlists — nunca parecer "nenhuma playlist" (R3)."""
     return (
-        "[b]⚠️ Não foi possível carregar as playlists[/b]\n"
+        "[b]⚠︎ Não foi possível carregar as playlists[/b]\n"
         f"{reason}\n"
         f"Nada foi apagado. Detalhes no log: {log_path}"
     )
@@ -477,18 +505,18 @@ def album_playlist_nothing(album_title: str, missing: int | None) -> str:
 
 
 #: Marca de faixa ausente nas listas — legenda honesta junto da lista (R7).
-MISSING_MARK = "⚠"
+MISSING_MARK = "⚠︎"
 MISSING_LEGEND_TEXT = f"{MISSING_MARK} arquivo não encontrado na última reconciliação"
 #: A07: faixa conhecida que ainda não tem arquivo baixado (fila, falha ou
 #: "só stream"). Aparece na listagem com esta marca, nunca como baixada.
-NOT_DOWNLOADED_MARK = "☁"
+NOT_DOWNLOADED_MARK = "☁︎"
 NOT_DOWNLOADED_LEGEND_TEXT = f"{NOT_DOWNLOADED_MARK} ainda não baixada (fila ou só stream)"
 SINGLES_SECTION_TEXT = "— Faixas avulsas —"
 
 
 # --- Downloads e player (estados §12.2) ---
 DOWNLOADS_EMPTY_TEXT = (
-    "Nenhum download ainda.\nUse Ctrl+D para baixar a faixa atual ou A para o álbum aberto."
+    "Nenhum download ainda.\nUse Ctrl+D para baixar a faixa atual ou a para o álbum aberto."
 )
 PLAYER_LOADING_TEXT = "carregando…"
 PLAYER_ERROR_TEXT = "falha"
@@ -497,7 +525,7 @@ PLAYER_ERROR_TEXT = "falha"
 def library_unavailable(reason: str, log_path: str) -> str:
     """Falha de leitura da biblioteca — nunca parecer "vazia" (T05-R4)."""
     return (
-        "[b]⚠️ Não foi possível carregar a biblioteca local[/b]\n"
+        "[b]⚠︎ Não foi possível carregar a biblioteca local[/b]\n"
         f"{reason}\n"
         f"Nada foi apagado. Detalhes no log: {log_path}"
     )
@@ -538,7 +566,7 @@ INVALID_VALUE = "Valor inválido"
 
 
 def download_dir_error(detail: str) -> str:
-    return f"Não foi possível usar o diretório: {detail}"
+    return f"Não foi possível usar o diretório: {detail}."
 
 
 def config_save_error(detail: str) -> str:

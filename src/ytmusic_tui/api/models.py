@@ -15,7 +15,7 @@ guarda a resposta crua do serviço.
 from dataclasses import dataclass
 from typing import Any
 
-__all__ = ["Album", "AlbumDetail", "SearchResult", "Track"]
+__all__ = ["Album", "AlbumDetail", "ArtistDetail", "SearchResult", "Track"]
 
 #: Payload JSON-safe de um modelo (formato do cache do T10-R4).
 JsonPayload = dict[str, Any]
@@ -116,6 +116,56 @@ class Album:
             kind=_payload_str(payload.get("kind")),
             track_count=_payload_int(payload.get("track_count")),
             thumbnail_url=_payload_str(payload.get("thumbnail_url")),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ArtistDetail:
+    """Artista aberto (``get_artist``): perfil do canal, faixas e álbuns.
+
+    ``tracks`` são as faixas populares que o serviço devolve na primeira
+    página (suficientes para ouvir o artista sem login); ``albums`` reúne
+    álbuns e singles, já sem repetição.
+    """
+
+    browse_id: str
+    name: str
+    subscribers: str = ""
+    description: str = ""
+    tracks: tuple[Track, ...] = ()
+    albums: tuple[Album, ...] = ()
+
+    def to_payload(self) -> JsonPayload:
+        """Forma serializável (JSON-safe) para o cache."""
+        return {
+            "browse_id": self.browse_id,
+            "name": self.name,
+            "subscribers": self.subscribers,
+            "description": self.description,
+            "tracks": [track.to_payload() for track in self.tracks],
+            "albums": [album.to_payload() for album in self.albums],
+        }
+
+    @classmethod
+    def from_payload(cls, payload: JsonPayload) -> "ArtistDetail":
+        """Reconstrói o modelo do payload (cache); tolerante a campos a mais."""
+        raw_tracks = payload.get("tracks")
+        raw_albums = payload.get("albums")
+        return cls(
+            browse_id=_payload_str(payload.get("browse_id")),
+            name=_payload_str(payload.get("name")),
+            subscribers=_payload_str(payload.get("subscribers")),
+            description=_payload_str(payload.get("description")),
+            tracks=tuple(
+                Track.from_payload(item)
+                for item in (raw_tracks if isinstance(raw_tracks, list) else [])
+                if isinstance(item, dict)
+            ),
+            albums=tuple(
+                Album.from_payload(item)
+                for item in (raw_albums if isinstance(raw_albums, list) else [])
+                if isinstance(item, dict)
+            ),
         )
 
 

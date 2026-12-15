@@ -43,11 +43,12 @@ from ytmusicapi import YTMusic
 
 from ytmusic_tui.api.adapt import (
     album_detail_from_raw,
+    artist_detail_from_raw,
     radio_tracks_from_raw,
     search_result_from_raws,
 )
 from ytmusic_tui.api.cache import ResponseCache, cache_key
-from ytmusic_tui.api.models import AlbumDetail, SearchResult, Track
+from ytmusic_tui.api.models import AlbumDetail, ArtistDetail, SearchResult, Track
 from ytmusic_tui.api.retry import RetryPolicy, call_with_retry
 from ytmusic_tui.config import settings
 from ytmusic_tui.errors import InvalidResponseError
@@ -290,6 +291,93 @@ class YTMusicAPI:
         cache.put("album", key, detail.to_payload())
         return detail
 
+    def get_artist(self, browse_id: str) -> ArtistDetail:
+        """Detalhes do artista (``get_artist``) como modelo interno.
+
+        Mesmo cache do álbum (TTL 24h): o perfil de um artista muda tão
+        pouco quanto um álbum, e reabrir a página sai de graça.
+        """
+        cache = self._get_cache()
+        key = cache_key(browse_id)
+        cached = cache.get("artist", key)
+        if cached is not None:
+            logger.debug("cache hit no artista %s", browse_id)
+            return ArtistDetail.from_payload(cached)
+
+        raw = self._call(
+            lambda: self._require_client().get_artist(browse_id),
+            context=f"artista {browse_id}",
+        )
+        detail = artist_detail_from_raw(raw)
+        cache.put("artist", key, detail.to_payload())
+        return detail
+
+    def find_artist_id(self, video_id: str) -> str:
+        """Canal do artista de uma faixa, quando a origem não trouxe o id.
+
+        Faixas da biblioteca guardam só o nome; o ``watch playlist`` da
+        faixa é a fonte barata do ``channelId`` que ``get_artist`` aceita.
+        """
+        raw = self._call(
+            lambda: self._require_client().get_watch_playlist(videoId=video_id, limit=1),
+            context=f"artista de {video_id}",
+        )
+        tracks = raw.get("tracks") if isinstance(raw, dict) else None
+        first = tracks[0] if isinstance(tracks, list) and tracks else None
+        artists = first.get("artists") if isinstance(first, dict) else None
+        artist = artists[0] if isinstance(artists, list) and artists else None
+        if not isinstance(artist, dict):
+            raise InvalidResponseError("resposta inesperada da API: faixa sem artista associado")
+        artist_id = artist.get("id")
+        if not isinstance(artist_id, str) or not artist_id:
+            raise InvalidResponseError("resposta inesperada da API: artista sem id de canal")
+        return artist_id
+
+    def find_album_id(self, album_name: str, artist: str = "", video_id: str = "") -> str:
+        """browseId do álbum quando a origem só guardou o nome dele.
+
+        Faixas da biblioteca apontam para um álbum local (``local:...``), que
+        não existe no serviço. Primeiro tenta a busca por álbuns; se nenhum
+        título bater exatamente, cai nos álbuns do próprio artista (depende do
+        ``video_id``). Devolve ``""`` quando não há correspondência — quem
+        chama decide o aviso, em vez de abrir o álbum errado.
+        """
+        name = _album_key(album_name)
+        if not name:
+            return ""
+
+        query = f"{album_name} {artist}".strip()
+        raw = self._call(
+            lambda: self._require_client().search(query, filter="albums", limit=10),
+            context=f"álbum {album_name}",
+        )
+        if isinstance(raw, list):
+            for entry in raw:
+                if not isinstance(entry, dict):
+                    continue
+                browse_id = entry.get("browseId")
+                title = entry.get("title")
+                if (
+                    isinstance(browse_id, str)
+                    and browse_id
+                    and isinstance(title, str)
+                    and _album_key(title) == name
+                ):
+                    return browse_id
+
+        if video_id:
+            try:
+                detail = self.get_artist(self.find_artist_id(video_id))
+            except InvalidResponseError:
+                # A docstring promete "" sem correspondência: uma resposta
+                # inesperada do artista não deve derrubar quem só procurava
+                # o id do álbum.
+                return ""
+            for album in detail.albums:
+                if _album_key(album.title) == name:
+                    return album.browse_id
+        return ""
+
     def get_radio_tracks(self, video_id: str, limit: int = 25) -> tuple[Track, ...]:
         """Faixas da rádio da música, na ordem de relevância do serviço.
 
@@ -319,6 +407,11 @@ class YTMusicAPI:
         compartilham a mesma montagem.
         """
         return watch_url(video_id)
+
+
+def _album_key(title: str) -> str:
+    """Chave de comparação de título de álbum (espaços e caixa não contam)."""
+    return " ".join(title.casefold().split())
 
 
 # Instância global

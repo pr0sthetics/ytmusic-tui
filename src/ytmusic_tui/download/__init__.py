@@ -4,6 +4,7 @@ import asyncio
 import logging
 import re
 import shutil
+import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -177,6 +178,15 @@ class DownloadManager:
         self._queue: list[DownloadTask] = []
         self._active_downloads: dict[str, DownloadTask] = {}
         self._executor = ThreadPoolExecutor(max_workers=settings.download_concurrent)
+        #: Guarda dos contêineres compartilhados. ``_queue`` e
+        #: ``_active_downloads`` são escritos por três contextos diferentes: a
+        #: thread da UI (atalhos da aba Downloads), os workers do executor
+        #: (``finally`` de ``download``) e a corrotina (``shutdown``). Sem a
+        #: guarda, um ``list.remove``/``list.append`` concorrente podia
+        #: levantar ``ValueError`` ou perder uma entrada. ``RLock`` porque os
+        #: helpers de leitura/remoção se chamam entre si; nenhuma seção
+        #: crítica contém I/O (banco, disco ou rede).
+        self._lock = threading.RLock()
         # Espelho persistido (T04-R1): injetável para testes; a instância
         # global usa o banco da biblioteca.
         self._store = store or DownloadTaskStore()
@@ -434,6 +444,7 @@ class DownloadManager:
             final_path.stat().st_size,
             snapshot.audio_format,
             bitrate,
+            download_dir=snapshot.download_dir,
         )
 
     def _adopt_existing_file(
@@ -673,7 +684,8 @@ class DownloadManager:
         loop = asyncio.get_running_loop()
         future = loop.run_in_executor(self._executor, self._download_task, task)
         task._future = future
-        self._active_downloads[task.video_id] = task
+        with self._lock:
+            self._active_downloads[task.video_id] = task
 
         try:
             return await future
@@ -687,7 +699,12 @@ class DownloadManager:
             self._mark_interrupted(task)
             raise
         finally:
-            self._active_downloads.pop(task.video_id, None)
+            with self._lock:
+                # Só remove se o registro ainda é ESTA tarefa: num
+                # ``download()`` concorrente do mesmo vídeo, o finally do
+                # primeiro não pode apagar o registro do segundo.
+                if self._active_downloads.get(task.video_id) is task:
+                    self._active_downloads.pop(task.video_id, None)
             # Terminais da sessão não deixam linha: o resultado vive na
             # memória/UI; a linha só existe para a próxima execução saber que
             # o trabalho ficou pela metade (INTERRUPTED — essa fica).
@@ -732,7 +749,8 @@ class DownloadManager:
         )
         final_path = self._final_path_for(task, options)
         task.final_path = final_path
-        self._queue.append(task)
+        with self._lock:
+            self._queue.append(task)
         # §8.1/T06: destino que resolve fora de download_dir (symlink no
         # caminho, por exemplo) NÃO é persistido — nada há para recuperar, e
         # a validação de entrada do worker reprova a tarefa com a mesma
@@ -769,19 +787,21 @@ class DownloadManager:
         formal garantido por ele; o teste com fake determinístico fixa o
         contrato em ~1 tick).
         """
-        task = self._active_downloads.get(video_id)
-        if task is None:
-            for queued in self._queue:
-                if queued.video_id == video_id:
-                    task = queued
-                    break
+        with self._lock:
+            task = self._active_downloads.get(video_id)
+            if task is None:
+                for queued in self._queue:
+                    if queued.video_id == video_id:
+                        task = queued
+                        break
         if task is None or not task.try_transition(DownloadStatus.CANCELLED):
             return False
 
         task.abort_event.set()
         task.error = "Cancelado"
-        if task in self._queue and task not in self._active_downloads.values():
-            self._queue.remove(task)
+        with self._lock:
+            if task in self._queue and task not in self._active_downloads.values():
+                self._queue.remove(task)
         # Terminal: a linha persistida some (se o worker ainda estiver em
         # voo, o `finally` de `download()` repete a remoção — idempotente).
         self._persist(f"remoção da linha de {task.id}", lambda: self._store.delete(task.id))
@@ -789,11 +809,13 @@ class DownloadManager:
 
     def get_queue(self) -> list[DownloadTask]:
         """Retorna fila de downloads (ativos + concluídos da sessão)."""
-        return self._queue.copy()
+        with self._lock:
+            return self._queue.copy()
 
     def get_active_downloads(self) -> list[DownloadTask]:
         """Retorna downloads ativos."""
-        return list(self._active_downloads.values())
+        with self._lock:
+            return list(self._active_downloads.values())
 
     def is_active_or_pending(
         self,
@@ -811,9 +833,13 @@ class DownloadManager:
         caminho final** (faixas diferentes com o mesmo nome sanitizado —
         T02-R5); a reserva definitiva de caminho entra com o pipeline de T03.
         """
-        if video_id in self._active_downloads:
-            return True
-        if any(t.video_id == video_id and t.status in ACTIVE_STATUSES for t in self._queue):
+        # Instantâneo dos dois contêineres: o worker pode estar removendo a
+        # própria tarefa enquanto este método roda na thread da UI.
+        with self._lock:
+            if video_id in self._active_downloads:
+                return True
+            queued = list(self._queue)
+        if any(t.video_id == video_id and t.status in ACTIVE_STATUSES for t in queued):
             return True
 
         if not (title or artist or album):
@@ -830,7 +856,7 @@ class DownloadManager:
         return any(
             t.status in ACTIVE_STATUSES
             and self._get_output_template(t, self._options_for(t)) == template
-            for t in self._queue
+            for t in queued
         )
 
     def clear_completed(self) -> None:
@@ -840,7 +866,8 @@ class DownloadManager:
         ``.part``/temporários exige política própria e é T04-R2 (§5.3) —
         este método só encolhe a fila em memória.
         """
-        self._queue = [t for t in self._queue if not t.is_terminal]
+        with self._lock:
+            self._queue = [t for t in self._queue if not t.is_terminal]
 
     # ===== Recuperação de tarefas interrompidas (T04-R2/R3) =====
 
@@ -870,13 +897,26 @@ class DownloadManager:
             )
             return 0
 
-        known = {task.id for task in self._queue}
+        with self._lock:
+            known = {task.id for task in self._queue}
         recovered: list[DownloadTask] = []
         for row in rows:
             if row.task_id in known:
                 continue
             recovered.append(hydrate_interrupted(row))
-        self._queue.extend(recovered)
+        # Refiltra contra a fila ATUAL dentro da guarda, imediatamente antes
+        # do extend: um recover_interrupted concorrente pode ter inserido os
+        # mesmos ids entre a leitura de `known` e aqui (ids já presentes —
+        # inclusive repetidos dentro de `recovered` — são descartados).
+        with self._lock:
+            present = {task.id for task in self._queue}
+            fresh: list[DownloadTask] = []
+            for task in recovered:
+                if task.id not in present:
+                    fresh.append(task)
+                    present.add(task.id)
+            recovered = fresh
+            self._queue.extend(recovered)
         # §13.1/T13: contagem de retomadas — com 0, o registro diz
         # explicitamente que nada ficou pela metade.
         log_event(
@@ -886,6 +926,19 @@ class DownloadManager:
         )
         return len(recovered)
 
+    def _discard_from_queue(self, task: DownloadTask) -> bool:
+        """Remove ``task`` da fila em memória (chamar com a guarda presa).
+
+        Devolve ``False`` quando a tarefa já saiu da fila — corrida com
+        ``cancel_download``/``shutdown`` — em vez de deixar o ``ValueError``
+        do ``list.remove`` subir para o handler da UI.
+        """
+        try:
+            self._queue.remove(task)
+        except ValueError:
+            return False
+        return True
+
     def _interrupted_in_queue(self, task_id: str) -> DownloadTask | None:
         """Tarefa ``INTERRUPTED`` na fila em memória — única fonte de r/d.
 
@@ -893,9 +946,23 @@ class DownloadManager:
         do previsto: r/d não inventam estado; a inicialização seguinte
         reoferece a decisão.
         """
-        for task in self._queue:
-            if task.id == task_id and task.status is DownloadStatus.INTERRUPTED:
-                return task
+        with self._lock:
+            for task in self._queue:
+                if task.id == task_id and task.status is DownloadStatus.INTERRUPTED:
+                    return task
+        return None
+
+    def _failed_in_queue(self, task_id: str) -> DownloadTask | None:
+        """Tarefa ``FAILED`` na fila em memória — fonte única do retry de falha.
+
+        Leitura sob a guarda, no mesmo padrão de ``_interrupted_in_queue``:
+        varrer ``_queue`` sem lock disputava a lista com os writers
+        concorrentes (UI, workers, retomadas).
+        """
+        with self._lock:
+            for task in self._queue:
+                if task.id == task_id and task.status is DownloadStatus.FAILED:
+                    return task
         return None
 
     def _task_files(self, task: DownloadTask) -> tuple[Path, Path]:
@@ -949,8 +1016,11 @@ class DownloadManager:
         if task is None:
             return None
 
+        # Só os CAMINHOS são resolvidos aqui (leitura do espelho é I/O, fica
+        # fora da guarda); os arquivos só são apagados DEPOIS de vencer a
+        # remoção abaixo — um perdedor de corrida não pode apagar temporário
+        # da tentativa vencedora já em andamento.
         temp_dir, final_path = self._task_files(task)
-        discarded = discard_task_files(temp_dir=temp_dir, final_path=final_path)
 
         new_task = task.make_retry()
         # A05: a retomada usa a configuração ATUAL (não a do enfileiramento
@@ -961,8 +1031,16 @@ class DownloadManager:
         new_task.final_path = new_final_path
         # A entrada antiga sai da fila em memória: sem isso a INTERRUPTED
         # ficaria listada junto com a nova PENDING do mesmo vídeo (T04-R2).
-        self._queue.remove(task)
-        self._queue.append(new_task)
+        # Remoção e inserção na MESMA seção crítica: ninguém observa a fila
+        # sem a tarefa nem duplicada entre os dois passos.
+        # Presença+status são revalidados nessa mesma seção: se outra thread
+        # venceu a remoção, ``_discard_from_queue`` devolve False e aqui
+        # aborta SEM anexar a nova tentativa (nada de retry duplicado).
+        with self._lock:
+            if task.status is not DownloadStatus.INTERRUPTED or not self._discard_from_queue(task):
+                return None
+            self._queue.append(new_task)
+        discarded = discard_task_files(temp_dir=temp_dir, final_path=final_path)
         # Persistir a nova ANTES de remover a antiga: um crash no meio deixa
         # as duas linhas (recuperável) em vez de nenhuma (trabalho perdido).
         self._persist(
@@ -990,14 +1068,7 @@ class DownloadManager:
         retomada de INTERRUPTED. Nenhum arquivo final é apagado; temporários
         do yt-dlp são reaproveitados/sobrescritos pela nova reserva.
         """
-        task = next(
-            (
-                item
-                for item in self._queue
-                if item.id == task_id and item.status is DownloadStatus.FAILED
-            ),
-            None,
-        )
+        task = self._failed_in_queue(task_id)
         if task is None:
             return None
 
@@ -1007,8 +1078,12 @@ class DownloadManager:
         new_final_path = self._final_path_for(new_task, options)
         new_task.final_path = new_final_path
         # A FAILED antiga sai da fila: a tabela mostra só a nova tentativa.
-        self._queue.remove(task)
-        self._queue.append(new_task)
+        # Presença+status revalidados na mesma seção crítica da remoção:
+        # perdedor (False) aborta SEM anexar — nada de retry duplicado.
+        with self._lock:
+            if task.status is not DownloadStatus.FAILED or not self._discard_from_queue(task):
+                return None
+            self._queue.append(new_task)
         self._persist(
             f"nova tentativa de {task.id}",
             lambda: self._store.save(
@@ -1027,15 +1102,23 @@ class DownloadManager:
         Devolve os caminhos removidos do disco (a UI mostra a contagem) ou
         ``None`` quando o id não corresponde a uma INTERRUPTED na fila. O
         arquivo final, se existir, **nunca** é removido (§5.3) — só
-        temporários e locks da própria tarefa, com log.
+        temporários e locks da própria tarefa, com log. Em corrida, só o
+        vencedor da remoção devolve a lista (e só ele apaga arquivos);
+        perdedores devolvem ``None``.
         """
         task = self._interrupted_in_queue(task_id)
         if task is None:
             return None
 
+        # Só os caminhos são resolvidos aqui (leitura do espelho fora da
+        # guarda); o descarte em disco acontece DEPOIS de vencer a remoção
+        # sob lock — apagar antes disputaria com uma retomada vencedora e
+        # poderia remover temporários da tentativa nova já em andamento.
         temp_dir, final_path = self._task_files(task)
+        with self._lock:
+            if task.status is not DownloadStatus.INTERRUPTED or not self._discard_from_queue(task):
+                return None
         discarded = discard_task_files(temp_dir=temp_dir, final_path=final_path)
-        self._queue.remove(task)
         self._persist(f"descarte de {task.id}", lambda: self._store.delete(task.id))
         logger.info(
             "Tarefa interrompida descartada: %s (%d temporário(s) removido(s))",
@@ -1070,7 +1153,9 @@ class DownloadManager:
         nenhuma thread continua viva (a latência de saída é a mesma do
         cancelamento: o próximo ``progress_hook``).
         """
-        for task in self._active_downloads.values():
+        with self._lock:
+            active = list(self._active_downloads.values())
+        for task in active:
             self._mark_interrupted(task)
         self._executor.shutdown(wait=False, cancel_futures=True)
 

@@ -275,6 +275,7 @@ def _import_file(service: LibraryService, download_dir: Path, path: Path) -> Non
         path.stat().st_size,
         path.suffix.lower().lstrip("."),
         0,
+        download_dir=download_dir,
     )
 
 

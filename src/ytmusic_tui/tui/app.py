@@ -13,6 +13,7 @@ ponto de entrada ``main()``.
 
 import logging
 import threading
+from typing import Any
 
 from textual.app import App, ComposeResult, ScreenStackError
 from textual.binding import Binding
@@ -21,18 +22,133 @@ from textual.timer import Timer
 from textual.widgets import TabbedContent
 
 from ytmusic_tui.api import ytmusic
+from ytmusic_tui.config import settings
 from ytmusic_tui.download import download_manager
 from ytmusic_tui.library import db_manager
 from ytmusic_tui.library.errors import LibraryError
 from ytmusic_tui.log import log_event, setup_logging
+from ytmusic_tui.mpris.core import repeat_from_loop_status
 from ytmusic_tui.player import PlayerEvent, PlayerState, TrackInfo, player
 from ytmusic_tui.tui.dialogs import HelpScreen
 from ytmusic_tui.tui.messages import player_error
+from ytmusic_tui.tui.queue import RepeatMode
 from ytmusic_tui.tui.screens import MainScreen
+from ytmusic_tui.tui.themes import register_custom_themes, resolve_theme
 from ytmusic_tui.tui.widgets import NowPlayingBar
 from ytmusic_tui.versions import versions_summary
 
 logger = logging.getLogger(__name__)
+
+
+class MainScreenControl:
+    """Adaptador ``PlaybackControl`` (MPRIS) sobre a ``MainScreen``.
+
+    Resolve a tela por chamada via ``_current_main_screen()`` — robusto a
+    modal no topo e a remount no mesmo processo (testes). Todos os
+    métodos são invocados já na thread da UI pelo despachante do serviço
+    (``call_from_thread``), então podem tocar a fila e os widgets.
+
+    Sem tela montada (teardown), viram no-op: comando D-Bus tardio não
+    derruba o encerramento.
+    """
+
+    def __init__(self, app: "YTMusicTUI") -> None:
+        self._app = app
+
+    def _screen(self) -> MainScreen | None:
+        return self._app._current_main_screen()
+
+    def play(self) -> None:
+        """Retomar: pausado volta a tocar; parado retoma a fila.
+
+        PLAYING/LOADING são no-op (Play durante o load não pode virar
+        toggle_pause e pausar a faixa nova); ERROR retoma a fila como o
+        STOPPED, via action_play_pause.
+        """
+        screen = self._screen()
+        if screen is None:
+            return
+        if player.state in (PlayerState.PLAYING, PlayerState.LOADING):
+            return
+        if player.state is PlayerState.PAUSED:
+            player.resume()
+            return
+        screen.action_play_pause()
+
+    def pause(self) -> None:
+        screen = self._screen()
+        if screen is not None:
+            player.pause()
+
+    def play_pause(self) -> None:
+        screen = self._screen()
+        if screen is not None:
+            screen.action_play_pause()
+
+    def stop(self) -> None:
+        screen = self._screen()
+        if screen is not None:
+            screen.action_stop()
+
+    def next(self) -> None:
+        screen = self._screen()
+        if screen is not None:
+            screen.action_next()
+
+    def previous(self) -> None:
+        screen = self._screen()
+        if screen is not None:
+            screen.action_previous()
+
+    def seek_to(self, position_us: int) -> None:
+        screen = self._screen()
+        if screen is None:
+            return
+        player.seek(max(0.0, position_us / 1_000_000))
+
+    def seek_by(self, offset_us: int) -> None:
+        screen = self._screen()
+        if screen is None:
+            return
+        player.seek_relative(offset_us / 1_000_000)
+
+    def set_position(self, track_id: str, position_us: int) -> None:
+        # O spec manda validar o trackid: posição de faixa velha é
+        # ignorada em silêncio (o cliente pediu para onde não estamos).
+        service = self._app._mpris
+        if service is None or service.snapshot().track_id != track_id:
+            return
+        self.seek_to(position_us)
+
+    def set_volume(self, volume: float) -> None:
+        screen = self._screen()
+        if screen is None:
+            return
+        applied = player.set_volume(round(max(0.0, min(1.0, volume)) * 100))
+        screen._sync_volume_bar(applied)
+
+    def set_loop_status(self, loop_status: str) -> None:
+        screen = self._screen()
+        if screen is None:
+            return
+        mode = repeat_from_loop_status(loop_status)
+        if mode is None:
+            return
+        screen.queue.set_repeat(RepeatMode(mode))
+        screen._sync_modes()
+
+    def set_shuffle(self, shuffle: bool) -> None:
+        screen = self._screen()
+        if screen is None:
+            return
+        screen.queue.set_shuffle(bool(shuffle))
+        screen._sync_modes()
+
+    def quit(self) -> None:
+        self._app.exit()
+
+    def raise_(self) -> None:
+        """No-op honesto: a TUI não tem janela para trazer à frente."""
 
 
 class PlayerEventMessage(Message):
@@ -65,6 +181,9 @@ class YTMusicTUI(App):
         #: dela, não da tela ativa — um modal aberto (ajuda/confirmação/
         #: picker) não pode engolir auto-next nem a atualização da barra.
         self._main_screen: MainScreen | None = None
+        #: Serviço MPRIS (D-Bus): ``None`` quando o extra [mpris] não está
+        #: instalado, não há barramento, ou ``mpris_enabled=false``.
+        self._mpris: Any = None
         #: Erro tipado da abertura do banco (T05): a UI mostra a mensagem
         #: específica do caso; falha de banco nunca derruba o app.
         self.db_error: LibraryError | None = None
@@ -77,6 +196,11 @@ class YTMusicTUI(App):
 
     def on_mount(self) -> None:
         """Inicialização após montagem."""
+        # T18: registrar os temas do projeto e aplicar o tema salvo ANTES
+        # de montar a MainScreen — a interface nasce já com as cores certas.
+        # Um nome desconhecido no TOML cai no padrão sem impedir a abertura.
+        register_custom_themes(self)
+        self.theme = resolve_theme(settings.theme)
         # T13 (§13.1): primeiro registro da sessão — com versões, para o
         # log dizer sozinho QUAL combinação de app/Python/dependências rodou.
         log_event("tui.app", "app_start", versions_summary())
@@ -119,6 +243,26 @@ class YTMusicTUI(App):
         main_screen = MainScreen()
         self._main_screen = main_screen
         self.push_screen(main_screen)
+
+        # MPRIS: anunciar org.mpris.MediaPlayer2.* no barramento de sessão
+        # (teclas de mídia, applet de som, playerctl). Opcional e
+        # silencioso: sem o extra [mpris] ou sem barramento, try_* devolve
+        # None e a TUI roda unchanged. Sobe DEPOIS do push_screen porque o
+        # adaptador resolve a tela por chamada, e para no on_unmount ANTES
+        # do shutdown do player (ordem T11-R2).
+        if settings.mpris_enabled:
+            try:
+                from ytmusic_tui.mpris import try_mpris_service
+
+                self._mpris = try_mpris_service(
+                    app=self,
+                    control=MainScreenControl(self),
+                    player=player,
+                    queue=main_screen.queue,
+                )
+            except Exception as exc:  # nunca derrubar a TUI por anúncio
+                log_event("tui.app", "mpris_unavailable", f"MPRIS indisponível: {exc}")
+                self._mpris = None
 
     def action_help(self) -> None:
         """Ajuda via ``App.BINDINGS`` (T12-R1): a MainScreen também a define.
@@ -270,6 +414,12 @@ class YTMusicTUI(App):
             self._ui_timer.stop()
         # A03: nenhum evento tardio deve tocar a tela já desmontada.
         self._main_screen = None
+        # MPRIS antes do player (T11-R2): desassina os callbacks e para a
+        # thread GLib com o motor ainda vivo — join nela depois do
+        # shutdown recriaria a janela de deadlock do Q14.
+        if self._mpris is not None:
+            self._mpris.stop()
+            self._mpris = None
         # T11-R2: sai da lista antes de encerrar — um app desmontado não pode
         # voltar a receber eventos se o player for reiniciado (novo mount no
         # mesmo processo, como nos testes).

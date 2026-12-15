@@ -6,13 +6,13 @@ A **minimalist, fast and lightweight TUI client** for YouTube Music, right in yo
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Tests](https://img.shields.io/badge/tests-712%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-875%20passing-brightgreen)
 ![CI](https://github.com/pr0sthetics/ytmusic-tui/actions/workflows/ci.yml/badge.svg)
 ![AI-native](https://img.shields.io/badge/AI--native-multi--model-blueviolet)
 
 > ## 🤖 AI-native, human-verified
 >
-> This project is an **AI-native application**: the codebase, its architecture and its test suite are produced from high-level specifications through a **prompt-driven, multi-model workflow** — with the human author as architect, reviewer and integration tester every step of the way (see [Development methodology & AI stack](#-development-methodology--ai-stack)). It ships with **716 automated tests** (712 run offline by default) and real daily use, so it **actually works** — but it's pre-1.0: expect the occasional bug, code that "looks AI-written" and missing features (see **Limitations**).
+> This project is an **AI-native application**: the codebase, its architecture and its test suite are produced from high-level specifications through a **prompt-driven, multi-model workflow** — with the human author as architect, reviewer and integration tester every step of the way (see [Development methodology & AI stack](#-development-methodology--ai-stack)). It ships with **879 automated tests** (875 run offline by default) and real daily use, so it **actually works** — but it's pre-1.0: expect the occasional bug, code that "looks AI-written" and missing features (see **Limitations**).
 > Found a bug? Open an [issue](https://github.com/pr0sthetics/ytmusic-tui/issues). PRs are very welcome! 💜
 
 ---
@@ -22,7 +22,7 @@ A **minimalist, fast and lightweight TUI client** for YouTube Music, right in yo
 - 🎵 **Music playback** via mpv (direct streaming, selectable quality)
 - 🎶 **Playback queue**: the queue follows the list you started from (search, album, library or playlist); `f` opens a modal to jump to a track, remove it or reorder the queue
 - ⏯️ **Keyboard player controls**: `,`/`.` seek ∓5 s, `+`/`-` change the volume by 5, `m` mutes, `x` stops (the queue is kept — `Space` resumes) and `←` restarts the current track after the first 3 seconds
-- 🔀 **Shuffle and repeat**: `s` toggles shuffle and `R` cycles repeat off → all → one; the player bar shows the active modes
+- 🔀 **Shuffle and repeat**: `s` toggles shuffle and `Shift+R` cycles repeat off → all → one; the player bar shows the active modes
 - 📻 **Automatic radio at the end of the queue**: when the last track ends (repeat off), playback continues with related popular tracks from YouTube Music's song radio; each track seeds the next, with session dedupe — no personalized home or generated playlist
 - 🔍 **Search** for songs (25), videos (20) and albums (15) in parallel, with type and year on albums (`💿 My Dear Melancholy, — The Weeknd  (EP, 2018)`)
 - 💿 **Album tab**: open an album from the search and see tracks, artist and year — `Enter` plays (with a continuous queue) and `A` downloads the whole album, **skipping tracks already downloaded**
@@ -32,7 +32,7 @@ A **minimalist, fast and lightweight TUI client** for YouTube Music, right in yo
 - 📊 **Downloads** tab with real-time progress and configurable simultaneous downloads
 - 🚫 **No login**: search, playback and download all operate anonymously
 - ⌨️ Responsive **Textual** interface, with mouse support (tabs, lists, buttons) and vim-style shortcuts
-- 🎨 **Themes** from the command palette: `Ctrl+P` (or the ⭘ button in the header) → **Theme** switches to any of Textual's built-in themes (Dracula, Nord, Gruvbox, Catppuccin, Solarized, Tokyo Night, dark/light variants); the choice applies to the current session
+- 🎨 **Theme gallery**: `Ctrl+T` opens the **🎨 Temas** tab with 27 themes — GitHub (dark/light), Catppuccin (4 variants), Nord, Monokai, Solarized (dark/light), Kanagawa, Everforest, Ayu, Nightfox, Gruvbox, Dracula, Tokyo Night, Rosé Pine, Atom One, Flexoki and more. `↑`/`↓` previews live, `Enter` applies and saves the choice to `config.toml`
 - ⚡ **Lightweight**: no Electron, no browser — just Python + mpv (~90 MB of memory at startup, proportional share; ~125 MB RSS)
 
 ## 📸 Screenshots
@@ -174,7 +174,7 @@ sudo zypper install mpv ffmpeg python3
 brew install mpv ffmpeg python
 ```
 
-In every family: `mpv` (with libmpv) is **mandatory** — the app won't start without it; `ffmpeg` is **required for downloads** (search and playback work without it); Python is required to run the app. `python3-venv` (Debian/Ubuntu) is only needed to create virtualenvs yourself (Option C) — the `pipx` package already depends on it.
+In every family: `mpv` (with libmpv) is **mandatory** — the app won't start without it; `ffmpeg` is **required for downloads** (search and playback work without it); Python is required to run the app. `python3-venv` (Debian/Ubuntu) is only needed to create virtualenvs yourself (Option D) — the `pipx` package already depends on it.
 
 ### 2. Install the app
 
@@ -184,15 +184,22 @@ In every family: `mpv` (with libmpv) is **mandatory** — the app won't start wi
 pipx install git+https://github.com/pr0sthetics/ytmusic-tui
 ```
 
-**Option B — pip** (only where `pip --user` is allowed):
+**Option B — uv tool (isolated environment):**
+
+```bash
+uv tool install ytmusic-tui
+uv tool install --force .   # from a local checkout: reinstall/update in place
+```
+
+**Option C — pip** (only where `pip --user` is allowed):
 
 ```bash
 pip install --user git+https://github.com/pr0sthetics/ytmusic-tui
 ```
 
-> On distros where the system Python is **externally managed** — Debian 12+, Ubuntu 23.04+ (including Linux Mint and LMDE) — pip refuses `--user` installs by policy ([PEP 668](https://peps.python.org/pep-0668/)). There, use Option A (pipx) or a dedicated venv; the `pip` commands in the sections below have the same restriction.
+> On distros where the system Python is **externally managed** — Debian 12+, Ubuntu 23.04+ (including Linux Mint and LMDE) — pip refuses `--user` installs by policy ([PEP 668](https://peps.python.org/pep-0668/)). There, use Option A (pipx), Option B (uv tool) or a dedicated venv; the `pip` commands in the sections below have the same restriction.
 
-**Option C — from source (for development):**
+**Option D — from source (for development):**
 
 ```bash
 git clone https://github.com/pr0sthetics/ytmusic-tui
@@ -211,7 +218,7 @@ mkdir -p ~/.config/ytmusic-tui
 cp config.example.toml ~/.config/ytmusic-tui/config.toml
 ```
 
-One thing that isn't a config file setting: the **theme** — switch it live in the command palette (`Ctrl+P` → **Theme**; it applies to the current session).
+The theme is a normal config key (`theme`) and can also be changed in the **🎨 Temas** tab (`Ctrl+T`); the choice is saved immediately.
 
 ### 4. Updating and downgrading
 
@@ -219,7 +226,8 @@ One thing that isn't a config file setting: the **theme** — switch it live in 
 
 ```bash
 pipx upgrade ytmusic-tui                                                      # Option A (pipx)
-pip install --user --upgrade git+https://github.com/pr0sthetics/ytmusic-tui    # Option B (pip)
+uv tool upgrade ytmusic-tui                                                   # Option B (uv tool)
+pip install --user --upgrade git+https://github.com/pr0sthetics/ytmusic-tui    # Option C (pip)
 ```
 
 If pipx reports "already at latest version" but you want a fresh install from the branch (the version number doesn't change between commits), force it:
@@ -241,7 +249,8 @@ Tags are listed at [pr0sthetics/ytmusic-tui/tags](https://github.com/pr0sthetics
 
 ```bash
 pipx uninstall ytmusic-tui     # Option A (pipx)
-pip uninstall ytmusic-tui      # Option B (pip)
+uv tool uninstall ytmusic-tui  # Option B (uv tool)
+pip uninstall ytmusic-tui      # Option C (pip)
 ```
 
 Uninstalling removes **only the app** (code + launcher). Your **local library and downloads are NOT removed** — they stay in place, ready for a possible reinstall.
@@ -289,11 +298,11 @@ python main.py           # straight from the source tree (uses src/, no install)
 1. `Ctrl+S` to go to the search → type and press `Enter`
 2. `Enter` on a song (or video) plays it; `p` adds the highlighted result to a playlist (it must already be downloaded); `→` / `←` move through the queue
 3. `f` opens the queue: `Enter` plays the selected track, `Delete` removes it, `Shift+↑`/`Shift+↓` reorder and `Esc` closes
-4. `s` toggles shuffle and `R` cycles repeat (off → all → one); the player bar shows the active modes
-5. `Enter` on an album opens the 💿 tab with its tracks; `A` (or the button) downloads the whole album
+4. `s` toggles shuffle and `Shift+R` cycles repeat (off → all → one); the player bar shows the active modes
+5. `Enter` on an album opens the 💿 tab with its tracks; `a` (or the button) downloads the whole album
 6. `Ctrl+D` downloads the track now playing — follow it on the 📥 Downloads tab
 7. `Ctrl+L` opens the local library — now **by album**: `Enter` expands an album (tracks in order; `t` plays it), `p` adds the selected track and `Shift+P` adds the whole album (open or just highlighted) to a playlist
-8. The 🎵 **Playlists** tab (the first one) lists your local playlists: `Enter` opens one (tracks in position order; `Enter` plays with the queue following the playlist), `N` creates, `E` renames, `Delete` deletes with confirmation; inside a playlist, `Shift+↑`/`Shift+↓` reorder and `Delete` removes a track
+8. The 🎵 **Playlists** tab (the first one) lists your local playlists: `Enter` opens one (tracks in position order; `Enter` plays with the queue following the playlist), `n` creates, `e` renames, `Delete` deletes with confirmation; inside a playlist, `Shift+↑`/`Shift+↓` reorder and `Delete` removes a track
 9. When the queue ends (repeat off, with `auto_play_next` and `auto_similar` on), the radio continues with related tracks; `←` goes back to the track that just ended (or closes an open library album/playlist first), and `x` stops (the queue is kept — `Space` resumes)
 
 The queue, shuffle and repeat are **session-only**: closing the app loses them (the library and the downloads stay). `←` restarts the current track after the first 3 seconds; before that, it goes to the previous one (on the first track, it restarts).
@@ -307,25 +316,31 @@ The queue, shuffle and repeat are **session-only**: closing the app loses them (
 | `Space` | Play/Pause; after `x` (stop), resumes the current track |
 | `→` / `←` | Next / previous (`←` restarts the current track after 3 s; inside a library album or an open playlist, `←` goes back one level) |
 | `,` / `.` | Seek backward / forward 5 s |
-| `+` / `-` | Volume up / down by 5 |
+| `+/=` / `-` | Volume up / down by 5 |
 | `m` | Mute / unmute |
 | `x` | Stop playback (keeps the queue) |
 | `f` | Open the playback queue — jump to, remove or reorder tracks |
 | `s` | Toggle shuffle (indicator in the player bar) |
-| `R` | Cycle repeat: off → all → one (indicator in the player bar) |
+| `Shift+R` | Cycle repeat: off → all → one (indicator in the player bar) |
 | `Ctrl+D` | Download the track now playing |
-| `A` | Download the whole album (album tab) |
-| `T` | Play the open album from the library |
-| `P` | Add the selected library track, the highlighted search result, or the current track to a playlist |
+| `r` | Resume the selected interrupted/failed download (📥 Downloads tab) |
+| `d` | Discard the selected interrupted download (📥 Downloads tab) |
+| `c` | Cancel the selected pending/active download (📥 Downloads tab) |
+| `Shift+C` | Clear completed downloads (📥 Downloads tab) |
+| `i` | Show the selected download's error detail (📥 Downloads tab) |
+| `a` | Download the whole album (album tab) |
+| `t` | Play the open album from the library |
+| `p` | Add the selected library track, the highlighted search result, or the current track to a playlist |
 | `Shift+P` | Add the open or highlighted library album to a playlist |
-| `N` / `E` | Playlists: new / rename |
+| `n` / `e` | Playlists: new / rename |
 | `Delete` | Delete the selected playlist (with confirmation); inside a playlist or the queue, remove the selected track |
 | `Shift+↑` / `Shift+↓` | Move the selected track inside the queue (when it's open) or an open playlist |
 | `Esc` | Back from the album to the search; back one level in the library/playlist |
-| `L` | Like / unlike (local, for downloaded tracks) |
+| `l` | Like / unlike (local, for downloaded tracks) |
 | `Ctrl+L` | Go to the library |
+| `Ctrl+T` | Open the 🎨 Temas tab (live preview; `Enter` saves) |
 | `F1` | Help |
-| `Ctrl+P` | Open the command palette — theme, keys, screenshot |
+| `Ctrl+P` | Open the command palette — keys, screenshot |
 | `Ctrl+Q` | Quit |
 
 The mouse works too: click on tabs, results and buttons.
@@ -347,6 +362,7 @@ The app's **Config** tab edits the main options and writes to that same file rig
 | `show_notifications` | `true` | Toast notifications |
 | `auto_play_next` | `true` | Automatically play the next track in the queue |
 | `auto_similar` | `true` | At the end of the queue with repeat off, continue with related tracks (radio; requires `auto_play_next`) |
+| `theme` | `"github-dark"` | UI theme (see the 🎨 Temas tab); e.g. `catppuccin-mocha`, `nord`, `monokai`, `solarized-dark`, `kanagawa` |
 | `library_db_name` | `"library.db"` | SQLite file name of the local library |
 | `config_dir`, `data_dir`, `cache_dir` | XDG | Internal directories (advanced, usually don't touch) |
 
@@ -442,8 +458,8 @@ than the app).
 
 **Young project:**
 - Interface and messages **in Portuguese**
-- **AI-native, human-verified** (note at the top): the 712 offline tests cover the main flow, but the occasional bug is expected
-- No MPRIS, lyrics or equalizer (Roadmap). Automatic radio continues the queue with related tracks; it is not a personalized home or a generated playlist. Built-in **themes** are available from the command palette and apply to the current session; custom theme files are not supported yet.
+- **AI-native, human-verified** (note at the top): the 875 offline tests cover the main flow, but the occasional bug is expected
+- No lyrics or equalizer (Roadmap). Automatic radio continues the queue with related tracks; it is not a personalized home or a generated playlist. **27 themes** are available in the 🎨 Temas tab and persist in the config; custom user theme files are not supported yet. On Linux, the optional `[mpris]` extra announces `org.mpris.MediaPlayer2.ytmusic_tui` on the session bus (media keys, sound applets and `playerctl` control the TUI without focusing it); without the extra or a bus, the app runs unchanged.
 
 ## 🆘 When something breaks (and it's not the app)
 
@@ -507,7 +523,7 @@ ytmusic-tui/
 │       ├── similar.py         # Picks the next radio track (dedupe, seed chain)
 │       ├── widgets.py         # Custom widgets (lists, player bar)
 │       └── *_controller.py    # Playback, downloads, library and playlists (mixins)
-└── tests/                     # 712 offline tests in layers (L1 mocks + L2 local) + 4 opt-in
+└── tests/                     # 875 offline tests in layers (L1 mocks + L2 local) + 4 opt-in
 ```
 
 ## 🤖 Development methodology & AI stack
@@ -587,9 +603,10 @@ Looking to update a **local installation** (pipx/pip), pin an older version or u
 ## 🗺️ Roadmap
 
 - [ ] Synced lyrics
-- [ ] MPRIS control (desktop integration)
+- [x] MPRIS control (`org.mpris.MediaPlayer2`, optional `[mpris]` extra — media keys, panel applets, `playerctl`)
 - [ ] Equalizer
-- [ ] Custom themes
+- [x] Integrated theme gallery (27 themes, live preview, persisted choice)
+- [ ] User-defined theme files
 - [ ] Last.fm / ListenBrainz integration
 
 ## 📄 License
