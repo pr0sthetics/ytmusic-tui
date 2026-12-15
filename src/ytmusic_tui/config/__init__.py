@@ -250,6 +250,10 @@ class Settings(BaseSettings):
     )
 
     # Player (mpv)
+    mpris_enabled: bool = Field(
+        default=True,
+        description="Anuncia org.mpris.MediaPlayer2 no D-Bus (Linux, extra [mpris])",
+    )
     mpv_volume: int = Field(default=50, ge=0, le=100, description="Volume inicial (0-100)")
     mpv_audio_quality: Literal["low", "medium", "high", "best"] = Field(
         default="high",

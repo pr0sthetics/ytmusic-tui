@@ -42,6 +42,13 @@ e o projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/).
 - **Troca de faixa mais rápida no desktop:** o link de áudio da próxima faixa
   (ou da próxima parecida) é resolvido enquanto a atual toca e fica em cache
   por 4 h; o yt-dlp é carregado em segundo plano na abertura.
+- **MPRIS na TUI (Linux, extra opcional `[mpris]`):** a TUI se anuncia como
+  `org.mpris.MediaPlayer2.ytmusic_tui` no barramento de sessão — teclas de
+  mídia, applet de som e `playerctl` controlam play/pause/next/previous/
+  seek/volume/loop/shuffle sem focar o terminal. Núcleo puro testado sem
+  barramento (`mpris/core.py`), transporte em thread GLib separada com
+  comandos sempre despachados à thread da UI, degradação silenciosa sem o
+  extra ou sem barramento. Setting `mpris_enabled` (padrão ligado).
 
 ### Corrigido
 

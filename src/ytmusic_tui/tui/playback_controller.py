@@ -213,16 +213,29 @@ class PlaybackController:
 
     @staticmethod
     def _track_info_from_library(track: LibraryTrack) -> TrackInfo:
-        """Converte uma faixa da biblioteca em TrackInfo."""
+        """Converte uma faixa da biblioteca em TrackInfo.
+
+        Duração e capa vêm do banco quando existem: sem elas, a barra do
+        player e clientes externos (MPRIS) abrem a faixa sem tempo total
+        nem arte até o mpv reportar a duração depois do load.
+        """
         if track.is_downloaded and track.local_path:
             source_url = str(track.local_path)
         else:
             source_url = ytmusic.get_stream_url(str(track.source_id))
+        # getattr defensivo (mesmo estilo do id em _queue_item_from_library):
+        # fakes/objetos parciais sem as colunas novas nao quebram a conversao.
+        thumbnail_url = str(getattr(track, "thumbnail_url", None) or "")
+        album = track.album
+        if not thumbnail_url and album is not None:
+            thumbnail_url = str(getattr(album, "thumbnail_url", None) or "")
         return TrackInfo(
             video_id=str(track.source_id),
             title=str(track.title),
             artist=", ".join(track.artist_names),
-            album=str(track.album.title) if track.album else "",
+            album=str(album.title) if album else "",
+            duration=float(getattr(track, "duration_seconds", None) or 0),
+            thumbnail_url=thumbnail_url,
             source_url=source_url,
         )
 

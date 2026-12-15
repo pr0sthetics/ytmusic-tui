@@ -451,6 +451,11 @@ class MPVPlayer:
             target = min(target, max(0.0, duration - 0.5))
         with contextlib.suppress(Exception):
             self._mpv.seek(target, reference="absolute")
+            # Clientes externos (MPRIS) escutam o sinal "seeked" para
+            # redesenhar a posição; sem ele, quem busca por fora não
+            # atualiza a barra. O gesto "reiniciar" (←) também emite —
+            # correto: a posição de fato mudou.
+            self._emit("seeked", {"position": target})
             return True
         return False
 

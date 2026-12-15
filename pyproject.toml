@@ -43,6 +43,17 @@ dependencies = [
 # Interface desktop (Windows): janela nativa em PySide6. A TUI não depende
 # disto — o app desktop reaproveita `api`, `library` e `download`.
 desktop = ["PySide6-Essentials>=6.7,<7", "PySide6-Addons>=6.7,<7"]
+# MPRIS (Linux): anuncia org.mpris.MediaPlayer2.ytmusic_tui no barramento
+# de sessão (teclas de mídia, applet de som, playerctl). O build do
+# dbus-python exige libdbus-1-dev + compilador; o mainloop GLib
+# (dbus.mainloop.glib) exige PyGObject — em Debian/Ubuntu o python3-gi do
+# sistema costuma bastar, mas o extra declara os dois para venv limpo
+# funcionar. Linux-only e opcional: sem ele a TUI roda unchanged
+# (degradação silenciosa no start do serviço).
+mpris = [
+    "dbus-python>=1.3; sys_platform == 'linux'",
+    "PyGObject>=3.42; sys_platform == 'linux'",
+]
 dev = [
     "pytest>=7.4.0",
     "pytest-asyncio>=0.23.0",

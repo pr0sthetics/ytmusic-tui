@@ -278,6 +278,24 @@ class PlaybackQueue:
         self._notify()
         return self._repeat
 
+    def set_shuffle(self, enabled: bool) -> bool:
+        """Liga/desliga o shuffle com valor explícito (clientes externos).
+
+        Idempotente: pedir o estado atual não reembaralha nem reordena.
+        Mesma política de ``toggle_shuffle`` — ligar embaralha só o que
+        ainda vai tocar; desligar restaura a ordem original.
+        """
+        if bool(enabled) == self._shuffle:
+            return self._shuffle
+        self._shuffle = bool(enabled)
+        if self._shuffle:
+            self._base_order = [item.uid for item in self._items]
+            self._shuffle_after_current()
+        else:
+            self._restore_base_order()
+        self._notify()
+        return self._shuffle
+
     def toggle_shuffle(self) -> bool:
         """Liga/desliga o shuffle sem perder a faixa atual.
 
