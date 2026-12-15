@@ -209,6 +209,20 @@ python3 -m venv .venv
 .venv/bin/ytmusic-tui    # or: .venv/bin/python main.py
 ```
 
+> **Optional — MPRIS on Linux** (the `[mpris]` extra): media keys, the sound applet and `playerctl` control the app without focusing the terminal (see Limitations). PyGObject has no usable Linux wheels, so it **builds from source** and needs the system development libraries first — on Debian/Ubuntu:
+>
+> ```bash
+> sudo apt install libcairo2-dev gobject-introspection libgirepository-2.0-dev libdbus-1-dev
+> ```
+>
+> (equivalent `-devel` packages on Fedora-like distros; a C compiler is also required). Then install with the extra — from a local checkout with uv:
+>
+> ```bash
+> uv tool install --force '.[mpris]'
+> ```
+>
+> With pipx/pip, add `[mpris]` to the package spec the same way (`pipx install 'ytmusic-tui[mpris]'`). Without the extra — or without a session bus — the app runs unchanged; MPRIS just stays silent.
+
 ### 3. Configuration (optional)
 
 The app **works with no configuration at all**. If you want to tweak the player, downloads and interface:
