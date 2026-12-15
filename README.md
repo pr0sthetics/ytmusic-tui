@@ -518,8 +518,8 @@ This is an **AI-native application**: instead of hand-typing the code, the archi
 
 Different models, each used for what it does best:
 
-- **GPT-6 Sol** — architecting and reasoning: system design, complex logic and algorithmic decisions.
-- **DeepSeek v4.1 Flash** and **Gemini 3.8 Flash** — rapid iteration and scripting: boilerplate, structural Python, utilities, test implementation and refactors.
+- **Claude Sonnet 5.5** — architecting and reasoning: system design, complex logic and algorithmic decisions.
+- **Muse Ember 1.1** and **GPT-6.2 Sol** — rapid iteration and scripting: boilerplate, structural Python, utilities, test implementation and refactors.
 
 ### Human–AI synergy
 
