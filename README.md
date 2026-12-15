@@ -8,12 +8,8 @@ A **minimalist, fast and lightweight TUI client** for YouTube Music, right in yo
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Tests](https://img.shields.io/badge/tests-881%20passing-brightgreen)
 ![CI](https://github.com/pr0sthetics/ytmusic-tui/actions/workflows/ci.yml/badge.svg)
-![AI-native](https://img.shields.io/badge/AI--native-multi--model-blueviolet)
 
-> ## 🤖 AI-native, human-verified
->
-> This project is an **AI-native application**: the codebase, its architecture and its test suite are produced from high-level specifications through a **prompt-driven, multi-model workflow** — with the human author as architect, reviewer and integration tester every step of the way (see [Development methodology & AI stack](#-development-methodology--ai-stack)). It ships with **885 automated tests** (881 run offline by default) and real daily use, so it **actually works** — but it's pre-1.0: expect the occasional bug, code that "looks AI-written" and missing features (see **Limitations**).
-> Found a bug? Open an [issue](https://github.com/pr0sthetics/ytmusic-tui/issues). PRs are very welcome! 💜
+It ships with **885 automated tests** (881 run offline by default) and real daily use, so it **actually works** — but it's pre-1.0: expect the occasional bug and missing features (see **Limitations**). Found a bug? Open an [issue](https://github.com/pr0sthetics/ytmusic-tui/issues). PRs are very welcome! 💜
 
 ---
 
@@ -472,7 +468,7 @@ than the app).
 
 **Young project:**
 - Interface and messages **in Portuguese**
-- **AI-native, human-verified** (note at the top): the 881 offline tests cover the main flow, but the occasional bug is expected
+- The 881 offline tests cover the main flow, but the occasional bug is expected
 - No lyrics or equalizer (Roadmap). Automatic radio continues the queue with related tracks; it is not a personalized home or a generated playlist. **27 themes** are available in the 🎨 Temas tab and persist in the config; custom user theme files are not supported yet. On Linux, the optional `[mpris]` extra announces `org.mpris.MediaPlayer2.ytmusic_tui` on the session bus (media keys, sound applets and `playerctl` control the TUI without focusing it); without the extra or a bus, the app runs unchanged.
 
 ## 🆘 When something breaks (and it's not the app)
@@ -539,30 +535,6 @@ ytmusic-tui/
 │       └── *_controller.py    # Playback, downloads, library and playlists (mixins)
 └── tests/                     # 881 offline tests in layers (L1 mocks + L2 local) + 4 opt-in
 ```
-
-## 🤖 Development methodology & AI stack
-
-This is an **AI-native application**: instead of hand-typing the code, the architecture, the implementation and the tests are **generated from high-level specifications and natural-language directives**, through a prompt-driven, multi-model workflow. The engineering discipline around it is the same one you would expect from a human team — every task comes from a written backlog with acceptance criteria, every change ships with tests, and a red CI run is a stop-the-line event: fixed forward on a new commit, never by rewriting history.
-
-### The AI ensemble
-
-Different models, each used for what it does best:
-
-- **Claude Sonnet 5.5** — architecting and reasoning: system design, complex logic and algorithmic decisions.
-- **Muse Ember 1.1** and **GPT-6.2 Sol** — rapid iteration and scripting: boilerplate, structural Python, utilities, test implementation and refactors.
-
-### Human–AI synergy
-
-- **Human author** — system architect, prompt engineer, code reviewer and integration tester: owns the specifications and the backlog, reviews every change, validates by hand in real daily use and makes the go/no-go call on every release.
-- **AI ensemble** — continuous code generation, automated test implementation and refactoring, always inside a task's acceptance criteria and gated by review plus CI.
-
-### How quality is enforced
-
-- **Layered testing** (details in **Development** below): hermetic offline unit/integration layers, opt-in real-network contract checks (plus the weekly scheduled run) and a controlled end-to-end flow — including a real libmpv player suite in CI.
-- **CI on every push**: `ruff` + the offline suite on Python 3.11 and 3.13; a `pip-audit` security job over the locked dependency set; and a packaging job that installs the wheel and the sdist in clean environments and runs `doctor`.
-- **Releases are deliberate**: manual, from a tagged commit with green CI — nothing is published automatically.
-
-Expect pre-1.0 rough edges — the occasional bug and code that "looks AI-written" — but the app is exercised **daily on a real music library**, and the numbers here are honest.
 
 ## 🛠️ Development
 
