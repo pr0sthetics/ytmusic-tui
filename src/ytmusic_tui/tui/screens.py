@@ -13,6 +13,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import Screen
 from textual.timer import Timer
+from textual.widget import Widget
 from textual.widgets import (
     Button,
     Checkbox,
@@ -205,9 +206,13 @@ class MainScreen(
         # Última tupla de células por tarefa na tabela de downloads: o
         # tick de 0,5s só chama update_cell no que realmente mudou.
         self._cells_cache: dict[str, tuple[Any, ...]] = {}
+        # Abas pesadas montadas só na primeira ativação: Temas (61 nós —
+        # a lista com 27 temas) e Config (45 nós) somavam mais da metade
+        # da árvore no primeiro frame. As cascas (TabPane) existem desde
+        # o compose para as abas aparecerem já na abertura.
+        self._lazy_panes_mounted: set[str] = set()
 
     def compose(self) -> ComposeResult:
-        active_theme = resolve_theme(settings.theme)
         yield Horizontal(
             Static(f"ytmusic-tui {__version__}", id="app-header-left"),
             Static("", id="app-header-center"),
@@ -266,104 +271,160 @@ class MainScreen(
                 yield DataTable(id="downloads-table", cursor_type="row")
                 yield Static(DOWNLOADS_FOOTER_TEXT, id="downloads-footer")
 
+            # Temas/Config: casca vazia no compose, corpo montado na
+            # primeira ativação (ver _ensure_lazy_pane_mounted).
             with TabPane("Temas", id="tab-themes"):
-                yield Static("[b]Temas[/b]", classes="section-title")
-                with Horizontal(id="themes-body"):
-                    with Vertical(id="themes-list-panel"):
-                        yield Static(THEMES_HINT, id="themes-hint")
-                        yield ListView(
-                            *(
-                                ListItem(
-                                    Label(
-                                        theme_label(
-                                            info,
-                                            active=info.key == active_theme,
-                                        )
-                                    ),
-                                    id=f"theme-{info.key}",
-                                )
-                                for info in THEME_CATALOG
-                            ),
-                            id="theme-list",
-                            initial_index=None,
-                        )
-                    with Vertical(id="themes-preview-panel"):
-                        yield Static("", id="theme-preview")
-                yield Static(THEMES_FOOTER, id="themes-footer")
+                pass
 
             with TabPane("Config", id="tab-settings"):  # noqa: SIM117 (compose Textual)
-                with Vertical(id="settings-content"):
-                    yield Static("[b]Configurações[/b]", classes="section-title")
-                    with Collapsible(title="Conta", collapsed=False):
-                        yield Static(self._account_status_text(), id="account-status")
-                        yield Static(
-                            "Modo anônimo: busca, reprodução e download funcionam sem conta.\n"
-                            "Curtidas são salvas apenas na biblioteca local.",
-                            id="account-info",
-                        )
-                    with Collapsible(title="Player", collapsed=True):
-                        yield Static("Volume padrão:")
-                        yield Input(
-                            value=str(settings.mpv_volume), id="setting-volume", type="integer"
-                        )
-                        yield Static("Qualidade de áudio:")
-                        yield Select(
-                            [
-                                ("Baixa", "low"),
-                                ("Média", "medium"),
-                                ("Alta", "high"),
-                                ("Melhor", "best"),
-                            ],
-                            value=_select_value(
-                                settings.mpv_audio_quality, AUDIO_QUALITY_VALUES, "high"
-                            ),
-                            id="setting-audio-quality",
-                        )
-                    with Collapsible(title="Downloads", collapsed=True):
-                        yield Static("Diretório:")
-                        yield Input(value=str(settings.download_dir), id="setting-download-dir")
-                        yield Static("Formato:")
-                        yield Select(
-                            [("MP3", "mp3"), ("Opus", "opus"), ("M4A", "m4a"), ("FLAC", "flac")],
-                            value=_select_value(
-                                settings.download_format, DOWNLOAD_FORMAT_VALUES, "mp3"
-                            ),
-                            id="setting-format",
-                        )
-                        yield Static("Qualidade (kbps):")
-                        yield Input(value=settings.download_quality, id="setting-download-quality")
-                        yield Static("Downloads simultâneos:")
-                        yield Input(
-                            value=str(settings.download_concurrent),
-                            id="setting-concurrent",
-                            type="integer",
-                        )
-                    with Collapsible(title="Interface", collapsed=True):
-                        yield Checkbox(
-                            "Notificações",
-                            value=settings.show_notifications,
-                            id="setting-notifications",
-                        )
-                        yield Checkbox(
-                            "Auto-play próxima",
-                            value=settings.auto_play_next,
-                            id="setting-autoplay",
-                        )
-                        yield Checkbox(
-                            "Rádio automática ao fim da fila",
-                            value=settings.auto_similar,
-                            id="setting-similar",
-                        )
-                    with Collapsible(title="Dependências", collapsed=True):
-                        yield Static(render_dependencies(), id="dependency-status")
-                        yield Static(
-                            "Compara a versão instalada com a testada pelo projeto "
-                            "(ytmusicapi e yt-dlp). Se aparecer 'atualize', rode "
-                            "uv sync (ou atualize/reinstale o app).",
-                            id="dependency-info",
-                        )
+                pass
 
         yield NowPlayingBar(id="now-playing", volume=settings.mpv_volume)
+
+    # ===== Abas preguiçosas (Temas/Config) =====
+
+    def _build_themes_body(self) -> list[Widget]:
+        """Corpo da aba Temas, montado na primeira ativação."""
+        active_theme = resolve_theme(settings.theme)
+        return [
+            Static("[b]Temas[/b]", classes="section-title"),
+            Horizontal(
+                Vertical(
+                    Static(THEMES_HINT, id="themes-hint"),
+                    ListView(
+                        *(
+                            ListItem(
+                                Label(theme_label(info, active=info.key == active_theme)),
+                                id=f"theme-{info.key}",
+                            )
+                            for info in THEME_CATALOG
+                        ),
+                        id="theme-list",
+                        initial_index=None,
+                    ),
+                    id="themes-list-panel",
+                ),
+                Vertical(
+                    Static("", id="theme-preview"),
+                    id="themes-preview-panel",
+                ),
+                id="themes-body",
+            ),
+            Static(THEMES_FOOTER, id="themes-footer"),
+        ]
+
+    def _build_settings_body(self) -> list[Widget]:
+        """Corpo da aba Config, montado na primeira ativação (valores atuais)."""
+        return [
+            Vertical(
+                Static("[b]Configurações[/b]", classes="section-title"),
+                Collapsible(
+                    Static(self._account_status_text(), id="account-status"),
+                    Static(
+                        "Modo anônimo: busca, reprodução e download funcionam sem conta.\n"
+                        "Curtidas são salvas apenas na biblioteca local.",
+                        id="account-info",
+                    ),
+                    title="Conta",
+                    collapsed=False,
+                ),
+                Collapsible(
+                    Static("Volume padrão:"),
+                    Input(value=str(settings.mpv_volume), id="setting-volume", type="integer"),
+                    Static("Qualidade de áudio:"),
+                    Select(
+                        [
+                            ("Baixa", "low"),
+                            ("Média", "medium"),
+                            ("Alta", "high"),
+                            ("Melhor", "best"),
+                        ],
+                        value=_select_value(
+                            settings.mpv_audio_quality, AUDIO_QUALITY_VALUES, "high"
+                        ),
+                        id="setting-audio-quality",
+                    ),
+                    title="Player",
+                    collapsed=True,
+                ),
+                Collapsible(
+                    Static("Diretório:"),
+                    Input(value=str(settings.download_dir), id="setting-download-dir"),
+                    Static("Formato:"),
+                    Select(
+                        [("MP3", "mp3"), ("Opus", "opus"), ("M4A", "m4a"), ("FLAC", "flac")],
+                        value=_select_value(
+                            settings.download_format, DOWNLOAD_FORMAT_VALUES, "mp3"
+                        ),
+                        id="setting-format",
+                    ),
+                    Static("Qualidade (kbps):"),
+                    Input(value=settings.download_quality, id="setting-download-quality"),
+                    Static("Downloads simultâneos:"),
+                    Input(
+                        value=str(settings.download_concurrent),
+                        id="setting-concurrent",
+                        type="integer",
+                    ),
+                    title="Downloads",
+                    collapsed=True,
+                ),
+                Collapsible(
+                    Checkbox(
+                        "Notificações",
+                        value=settings.show_notifications,
+                        id="setting-notifications",
+                    ),
+                    Checkbox(
+                        "Auto-play próxima",
+                        value=settings.auto_play_next,
+                        id="setting-autoplay",
+                    ),
+                    Checkbox(
+                        "Rádio automática ao fim da fila",
+                        value=settings.auto_similar,
+                        id="setting-similar",
+                    ),
+                    title="Interface",
+                    collapsed=True,
+                ),
+                Collapsible(
+                    Static(render_dependencies(), id="dependency-status"),
+                    Static(
+                        "Compara a versão instalada com a testada pelo projeto "
+                        "(ytmusicapi e yt-dlp). Se aparecer 'atualize', rode "
+                        "uv sync (ou atualize/reinstale o app).",
+                        id="dependency-info",
+                    ),
+                    title="Dependências",
+                    collapsed=True,
+                ),
+                id="settings-content",
+            ),
+        ]
+
+    async def _ensure_lazy_pane_mounted(self, pane_id: str | None) -> None:
+        """Monta o corpo da aba preguiçosa na primeira ativação dela.
+
+        A marca entra antes do ``await``: uma segunda ativação rápida não
+        monta o corpo duas vezes (o chamador tolera a lista ainda não
+        existir — ``_open_themes_tab`` já guarda ``query_one``).
+        """
+        if pane_id is None or pane_id in self._lazy_panes_mounted:
+            return
+        builders = {
+            "tab-themes": self._build_themes_body,
+            "tab-settings": self._build_settings_body,
+        }
+        builder = builders.get(pane_id)
+        if builder is None:
+            return
+        try:
+            pane = self.query_one(f"#{pane_id}", TabPane)
+        except Exception:
+            return
+        self._lazy_panes_mounted.add(pane_id)
+        await pane.mount(*builder())
 
     def _account_status_text(self) -> str:
         """Texto de status da conta (o app opera sem login)."""
@@ -468,10 +529,11 @@ class MainScreen(
         self.set_class(event.size.height < 30, "themes-compact")
         self.set_class(event.size.width < 90, "tabs-compact")
 
-    def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
+    async def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
         """Atualiza o conteúdo da aba ao ser ativada."""
         pane_id = getattr(event.pane, "id", None)
         self._update_app_header(pane_id)
+        await self._ensure_lazy_pane_mounted(pane_id)
         if pane_id == "tab-library":
             self.refresh_library()
         elif pane_id == "tab-playlists":

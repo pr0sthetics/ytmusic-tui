@@ -297,12 +297,12 @@ async def test_tema_salvo_abre_aplicado_e_aba_nao_sobrescreve(monkeypatch):
         assert app.theme == "nord"
 
         screen = app.screen
-        view = screen.query_one("#theme-list", ListView)
-        assert view.index is None  # sem prévia automática no mount
-
+        # A lista de temas só existe após a 1ª ativação da aba (preguiçosa);
+        # o tema salvo vale desde o startup, sem prévia automática.
         screen.query_one("#main-tabs", TabbedContent).active = "tab-themes"
         await pilot.pause()
         assert app.theme == "nord"
+        view = screen.query_one("#theme-list", ListView)
         assert view.index == next(
             index for index, info in enumerate(THEME_CATALOG) if info.key == "nord"
         )
@@ -392,6 +392,8 @@ async def test_config_tab_mostra_versoes_das_dependencias(monkeypatch):
     async with app.run_test(size=(120, 40)) as pilot:
         await pilot.pause()
         screen = app.screen
+        screen.query_one("#main-tabs", TabbedContent).active = "tab-settings"
+        await pilot.pause()
 
         block = screen.query_one("#dependency-status", Static)
         rendered = str(block.render())
@@ -4107,6 +4109,10 @@ async def test_mount_com_valor_fora_do_enum_usa_fallback(monkeypatch):
 
     app = YTMusicTUI()
     async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        # A aba Config é preguiçosa: os widgets só nascem na 1ª ativação —
+        # é nessa criação que o fallback de enum precisa valer.
+        app.screen.query_one("#main-tabs", TabbedContent).active = "tab-settings"
         await pilot.pause()
         quality = app.screen.query_one("#setting-audio-quality", Select)
         fmt = app.screen.query_one("#setting-format", Select)
