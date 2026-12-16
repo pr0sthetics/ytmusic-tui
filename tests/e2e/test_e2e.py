@@ -165,16 +165,19 @@ def _smoke_da_tui_no_pty(venv: Path, env: dict[str, str]) -> None:
     saiu = False
     try:
         fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
+        # Moldura atual (redesign): header customizado "ytmusic-tui <versão>"
+        # à esquerda — o antigo Header "YouTube Music TUI" não existe mais.
+        marcador = b"ytmusic-tui"
         saida = b""
         limite = time.monotonic() + 30
-        while time.monotonic() < limite and b"YouTube Music TUI" not in saida:
+        while time.monotonic() < limite and marcador not in saida:
             pronto, _, _ = select.select([fd], [], [], 0.5)
             if pronto:
                 pedaco = os.read(fd, 8192)
                 if not pedaco:
                     break
                 saida += pedaco
-        assert b"YouTube Music TUI" in saida, (
+        assert marcador in saida, (
             f"a TUI não desenhou a moldura em 30s (últimos bytes: {saida[-200:]!r})"
         )
 
