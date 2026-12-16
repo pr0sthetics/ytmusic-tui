@@ -518,6 +518,7 @@ SINGLES_SECTION_TEXT = "— Faixas avulsas —"
 DOWNLOADS_EMPTY_TEXT = (
     "Nenhum download ainda.\nUse Ctrl+D para baixar a faixa atual ou a para o álbum aberto."
 )
+DOWNLOADS_FOOTER_TEXT = "c cancelar · d descartar · C limpar concluídos · r retomar · i detalhe"
 PLAYER_LOADING_TEXT = "carregando…"
 PLAYER_ERROR_TEXT = "falha"
 

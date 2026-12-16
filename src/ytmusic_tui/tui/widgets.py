@@ -256,7 +256,7 @@ class SearchInput(Input):
     """Input de busca com placeholder."""
 
     def __init__(self, **kwargs: Any) -> None:
-        super().__init__(placeholder="🔍 Buscar músicas, artistas, álbuns...", **kwargs)
+        super().__init__(placeholder="> buscar músicas, artistas, álbuns...", **kwargs)
 
 
 class SongListView(AutoHighlightListView):
@@ -274,11 +274,20 @@ class SongListView(AutoHighlightListView):
         for song in self.songs:
             artists = ", ".join(song.artists)
             label = f"{song.title} — {artists}" if artists else song.title
-            if song.duration_text:
-                label += f"  ({song.duration_text})"
             # markup=False: títulos reais contêm [colchetes] que o Rich
             # interpretaria como marcação (texto sumia ou quebrava).
-            self.append(ListItem(Label(label, markup=False)))
+            # Duração em Static à direita (classes no app.tcss), não no
+            # mesmo Label: a linha selecionada inverte título e duração
+            # juntos porque ambos herdam a cor do ListItem.
+            self.append(
+                ListItem(
+                    Horizontal(
+                        Label(label, markup=False, classes="song-title"),
+                        Static(song.duration_text, classes="song-duration"),
+                        classes="song-row",
+                    )
+                )
+            )
 
     def get_selected_song(self) -> Track | None:
         """Retorna a música selecionada (modelo interno do T10-R1)."""
@@ -302,14 +311,22 @@ class AlbumListView(AutoHighlightListView):
         for album in self.albums:
             artists = ", ".join(album.artists)
             kind = album.kind or "Álbum"
-            label = f"💿 {album.title}"
+            label = album.title
             if artists:
                 label += f" — {artists}"
             meta = ", ".join(part for part in (kind, album.year) if part)
-            label += f"  ({meta})"
             # markup=False: títulos reais contêm [colchetes] que o Rich
-            # interpretaria como marcação.
-            self.append(ListItem(Label(label, markup=False)))
+            # interpretaria como marcação. Meta (tipo/ano) à direita,
+            # como a duração nas músicas.
+            self.append(
+                ListItem(
+                    Horizontal(
+                        Label(label, markup=False, classes="song-title"),
+                        Static(meta, classes="song-duration"),
+                        classes="song-row",
+                    )
+                )
+            )
 
     def get_selected_album(self) -> Album | None:
         """Retorna o álbum selecionado (modelo interno do T10-R1)."""
@@ -385,15 +402,14 @@ class NowPlayingBar(Static):
 
     @staticmethod
     def _volume_text(volume: int, muted: bool = False) -> str:
-        """Texto da barra de volume com ícone coerente (A16/P02).
+        """Texto da barra de volume, no formato ``vol 70%`` (A16/P02).
 
-        Mudo tem prioridade sobre o nível: mostrar ``🔊 70%`` com o áudio
+        Mudo tem prioridade sobre o nível: mostrar ``vol 70%`` com o áudio
         mudo seria a barra mentindo, o mesmo defeito que o A16 corrigiu.
         """
         if muted:
-            return f"🔇 mudo {volume}%"
-        icon = "🔇" if volume == 0 else "🔈" if volume < 30 else "🔉" if volume < 70 else "🔊"
-        return f"{icon} {volume}%"
+            return f"vol mudo {volume}%"
+        return f"vol {volume}%"
 
     def update_track(self, track: TrackInfo) -> None:
         """Atualiza faixa em reprodução.

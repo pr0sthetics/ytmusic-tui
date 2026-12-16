@@ -288,7 +288,7 @@ class LibraryController:
     def _library_album_header(entry: LibraryAlbum, track_count: int) -> str:
         """Cabeçalho do modo álbum: título · artista · ano · N faixas (R6)."""
         album = entry.album
-        parts = [f"💿 [b]{escape_markup(str(album.title))}[/b]"]
+        parts = [f"[b]{escape_markup(str(album.title))}[/b]"]
         if entry.primary_artist_name:
             parts.append(escape_markup(entry.primary_artist_name))
         if album.release_year:

@@ -252,7 +252,7 @@ class PlaylistController:
     def _playlist_header(playlist: Playlist, track_count: int) -> str:
         """Cabeçalho do detalhe: nome · N faixas (R3)."""
         count = "1 faixa" if track_count == 1 else f"{track_count} faixas"
-        return f"🎵 [b]{escape_markup(str(playlist.name))}[/b] · {count}"
+        return f"[b]{escape_markup(str(playlist.name))}[/b] · {count}"
 
     def _restore_playlist_selection(
         self, views: _PlaylistViews, tracks: list[LibraryTrack]

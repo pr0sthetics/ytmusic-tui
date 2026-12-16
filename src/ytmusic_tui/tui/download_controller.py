@@ -5,6 +5,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from rich.text import Text
 from textual.widgets import DataTable, Static
 from textual.worker import Worker
 
@@ -71,14 +72,14 @@ class DownloadController:
     #: A chave explícita é o que permite atualizar a célula no lugar e
     #: restaurar a seleção sem reconstruir a tabela a cada 0,5 s.
     _DOWNLOAD_COLUMNS: tuple[tuple[str, str], ...] = (
-        ("Status", "status"),
-        ("Desfecho", "outcome"),
-        ("Título", "title"),
-        ("Artista", "artist"),
-        ("Progresso", "progress"),
-        ("Velocidade", "speed"),
+        ("STATUS", "status"),
+        ("DESFECHO", "outcome"),
+        ("TÍTULO", "title"),
+        ("ARTISTA", "artist"),
+        ("PROGRESSO", "progress"),
+        ("VELOCIDADE", "speed"),
         ("ETA", "eta"),
-        ("Erro", "error"),
+        ("ERRO", "error"),
     )
 
     # Estado e membros fornecidos pela tela host (o mypy analisa cada mixin
@@ -136,6 +137,10 @@ class DownloadController:
             # A aba de downloads não está montada no momento.
             return
         rows = self._download_rows()
+        # Sem barras de rolagem sobre a tabela (overflow hidden no CSS de
+        # #downloads-table): com 8 colunas a horizontal aparece quase
+        # sempre e rouba a última linha; o cursor continua rolando o
+        # conteúdo quando sai da área visível.
         # §12.2 (T12): fila vazia é um estado visível — a tabela sem linhas
         # some e a dica de como começar aparece no lugar; com linhas, some a
         # dica e volta a tabela.
@@ -174,30 +179,42 @@ class DownloadController:
             if table.cursor_row != index:
                 table.move_cursor(row=index, scroll=False)
 
-    @staticmethod
-    def _download_cells(task: DownloadTask) -> tuple[str, ...]:
-        """Células de uma linha da tabela (ordem = ``_DOWNLOAD_COLUMNS``)."""
-        status_icon = {
-            DownloadStatus.PENDING: "⏳",
-            DownloadStatus.RUNNING: "⬇︎",
-            DownloadStatus.VALIDATING: "🔎",
-            DownloadStatus.COMPLETED: "✅",
-            DownloadStatus.FAILED: "❌",
-            DownloadStatus.CANCELLED: "🚫",
-            DownloadStatus.INTERRUPTED: "⏸︎",
-        }.get(task.status, "?")
+    def _download_cells(self, task: DownloadTask) -> tuple[Any, ...]:
+        """Células de uma linha da tabela (ordem = ``_DOWNLOAD_COLUMNS``).
+
+        O status vira palavra curta colorida pela paleta do tema ativo
+        (OK/DL/WAIT/ERR...) e o progresso ganha uma barrinha de 8
+        células ao lado da porcentagem — a leitura rápida da tabela sem
+        depender de emoji.
+        """
+        theme = self.app.theme_variables
+        status_word, color_key = {
+            DownloadStatus.PENDING: ("WAIT", "text-muted"),
+            DownloadStatus.RUNNING: ("DL", "warning"),
+            DownloadStatus.VALIDATING: ("VAL", "primary"),
+            DownloadStatus.COMPLETED: ("OK", "success"),
+            DownloadStatus.FAILED: ("ERR", "error"),
+            DownloadStatus.CANCELLED: ("CANC", "text-muted"),
+            DownloadStatus.INTERRUPTED: ("INT", "warning"),
+        }.get(task.status, ("?", "text-muted"))
+        status = Text(status_word, style=theme.get(color_key) or "")
         # Q2(a)/R8: o desfecho qualificado tem coluna própria — o que
         # veio do disco (arquivo já existente) não se confunde com o
         # que foi baixado agora.
         outcome = (
             DOWNLOAD_EXISTING_ADOPTED if task.outcome is DownloadOutcome.EXISTING_ADOPTED else ""
         )
+        if task.progress:
+            filled = max(0, min(8, round(task.progress / 100 * 8)))
+            progress = f"{task.progress:.1f}% " + "━" * filled + "─" * (8 - filled)
+        else:
+            progress = "—"
         return (
-            status_icon,
+            status,
             outcome,
             task.title[:40],
             task.artist[:30],
-            f"{task.progress:.1f}%" if task.progress else "—",
+            progress,
             task.speed,
             task.eta,
             task.error[:40],

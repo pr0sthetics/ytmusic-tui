@@ -3,25 +3,54 @@
 Screen {
     background: $background;
     color: $text;
+    scrollbar-color: $foreground 25%;
+    scrollbar-background: $background;
+    scrollbar-color-hover: $foreground 45%;
+    scrollbar-background-hover: $background;
+    scrollbar-color-active: $foreground 45%;
+    scrollbar-background-active: $background;
+}
+
+/* Faixa superior customizada: versão à esquerda, aba ativa ao centro
+   e o atalho de ajuda à direita, tudo numa linha só. */
+#app-header {
+    dock: top;
+    height: 1;
+    background: $background;
+    color: $text-muted;
+    padding: 0 1;
+}
+
+#app-header-left,
+#app-header-right {
+    width: auto;
+}
+
+#app-header-center {
+    width: 1fr;
+    text-align: center;
+    color: $text;
 }
 
 .section-title {
     text-style: bold;
-    color: $primary;
+    color: $text;
     margin: 1 0;
     padding-left: 1;
 }
 
 #search-input {
-    margin: 1;
-    border: solid $primary;
+    margin: 1 1 0 1;
+    padding: 0 1;
+    border: solid $foreground 25%;
+    background: $background;
 }
 
 #search-results {
-    margin: 1;
-    padding: 1;
-    background: $surface;
-    border: solid $secondary;
+    margin: 0 1;
+    padding: 0 1;
+    background: $background;
+    border: none;
     height: 1fr;
     overflow-y: auto;
 }
@@ -38,7 +67,7 @@ Screen {
 /* Títulos das seções dentro do painel de resultados */
 .list-title {
     height: 1;
-    color: $text-muted;
+    color: $text;
     text-style: bold;
     padding-left: 1;
 }
@@ -79,15 +108,33 @@ Screen {
 #downloads-table {
     height: 1fr;
     margin: 1;
+    background: $background;
+    overflow-x: hidden;
+    overflow-y: hidden;
+}
+
+/* O DEFAULT_CSS da DataTable clareia o fundo dela focada com um tint
+   de 5% da cor de primeiro plano — aqui a tabela é a própria tela. */
+#downloads-table:focus {
+    background-tint: $foreground 0%;
 }
 
 #downloads-table > .datatable--header {
-    background: $primary;
-    color: $button-color-foreground;
+    background: $background;
+    color: $text-muted;
+    text-style: none;
+    border-bottom: solid $foreground 25%;
 }
 
 #downloads-table > .datatable--cursor {
-    background: $primary 30%;
+    background: $foreground;
+    color: $background;
+}
+
+#downloads-footer {
+    color: $text-muted;
+    height: 1;
+    padding: 0 1;
 }
 
 #settings-content {
@@ -113,8 +160,8 @@ Screen {
     height: 1fr;
     margin-left: 1;
     padding: 1 2;
-    background: $surface;
-    border: solid $secondary;
+    background: $background;
+    border: solid $foreground 25%;
     overflow-y: auto;
 }
 
@@ -172,23 +219,23 @@ MainScreen.tabs-compact Tabs Tab {
 
 #settings-content Collapsible {
     margin: 1 0;
-    border: solid $secondary;
+    border: solid $foreground 25%;
 }
 
 #settings-content Collapsible > CollapsibleTitle {
-    background: $surface;
+    background: $background;
     padding: 0 1;
     text-style: bold;
 }
 
 #settings-content Input {
     margin: 0 1 1 1;
-    border: solid $secondary;
+    border: solid $foreground 25%;
 }
 
 #settings-content Select {
     margin: 0 1 1 1;
-    border: solid $secondary;
+    border: solid $foreground 25%;
 }
 
 #settings-content Checkbox {
@@ -216,9 +263,27 @@ MainScreen.tabs-compact Tabs Tab {
     padding: 0 1;
 }
 
+#now-playing {
+    height: 2;
+    background: $background;
+    border-top: solid $foreground 25%;
+    padding: 0 1;
+}
+
 #np-controls Button {
-    margin: 0 1;
-    min-width: 3;
+    border: none;
+    background: transparent;
+    color: $text;
+    margin: 0;
+    min-width: 2;
+    min-height: 1;
+    height: 1;
+    padding: 0 1;
+}
+
+#np-controls Button.-primary {
+    background: transparent;
+    color: $text;
 }
 
 #np-progress-container {
@@ -232,6 +297,21 @@ MainScreen.tabs-compact Tabs Tab {
     width: 1fr;
     min-width: 10;
     margin: 0 1;
+}
+
+#np-progress > .bar--bar {
+    color: $foreground 30%;
+    background: $background;
+}
+
+#np-progress > .bar--complete {
+    color: $foreground;
+    background: $background;
+}
+
+#np-progress > .bar--indeterminate {
+    color: $foreground 60%;
+    background: $background;
 }
 
 #np-time-current, #np-time-total {
@@ -260,25 +340,36 @@ MainScreen.tabs-compact Tabs Tab {
 
 /* Scrollbars */
 ScrollableContainer > .scrollbar {
-    background: $surface;
+    background: $background;
 }
 
 /* DataTable */
 DataTable {
-    background: $surface;
+    background: $background;
+    scrollbar-color: $foreground 25%;
+    scrollbar-background: $background;
+    scrollbar-color-hover: $foreground 45%;
+    scrollbar-background-hover: $background;
+    scrollbar-color-active: $foreground 45%;
+    scrollbar-background-active: $background;
+}
+
+#downloads-table:focus > .datatable--header {
+    background-tint: $foreground 0%;
 }
 
 DataTable > .datatable--hover {
-    background: $primary 20%;
+    background: $foreground 12%;
 }
 
 DataTable:focus > .datatable--cursor {
-    background: $primary 30%;
+    background: $foreground;
+    color: $background;
 }
 
 /* Tabs */
 Tabs {
-    background: $surface;
+    background: $background;
 }
 
 Tabs Tab {
@@ -287,13 +378,13 @@ Tabs Tab {
 }
 
 Tabs Tab.-active {
-    color: $primary;
+    color: $text;
     text-style: bold;
 }
 
 /* Com a barra focada, o DEFAULT_CSS do Textual pinta o bloco da aba ativa
    com background: $block-cursor-background (a cor primária nos temas do
-   catálogo) — sem esta regra, o color: $primary acima vencia o
+   catálogo) — sem esta regra, a cor da aba ativa acima vencia o
    $block-cursor-foreground do Textual e o rótulo ficava fg == bg,
    invisível (só o emoji, colorido pela fonte, aparecia). O par
    block-cursor-* é o contraste que o próprio Textual define para esse
@@ -310,31 +401,69 @@ Tabs:focus Tab.-active {
    jogando o underline por cima do conteúdo e deixando as abas inalcançáveis
    para o mouse (o clique passa a cair no TabPane). */
 Tabs Underline > .underline--bar {
-    color: $primary;
-    background: $surface;
+    color: $text;
+    background: $background;
 }
 
-/* ListView */
-ListView {
-    background: $surface;
-    border: solid $secondary;
+/* ListView — o seletor com Screen existe para vencer o DEFAULT_CSS do
+   widget, que pinta a lista focada com fundo de superfície e um tint
+   de 5% (a regra abaixo zera os dois). */
+Screen ListView {
+    background: $background;
+    border: none;
+    scrollbar-color: $foreground 25%;
+    scrollbar-background: $background;
+    scrollbar-color-hover: $foreground 45%;
+    scrollbar-background-hover: $background;
+    scrollbar-color-active: $foreground 45%;
+    scrollbar-background-active: $background;
+}
+
+Screen ListView:focus {
+    background-tint: $foreground 0%;
+}
+
+#settings-content,
+#themes-preview-panel {
+    scrollbar-color: $foreground 25%;
+    scrollbar-background: $background;
+    scrollbar-color-hover: $foreground 45%;
+    scrollbar-background-hover: $background;
 }
 
 ListView > ListItem {
     padding: 0 1;
+    color: $text-muted;
 }
 
 ListView > ListItem:hover {
-    background: $primary 20%;
+    background: $foreground 12%;
 }
 
 ListView > ListItem.-highlight {
-    background: $primary 30%;
+    background: $foreground;
+    color: $background;
+}
+
+/* Título à esquerda e duração/meta à direita na mesma linha.
+   Sem a altura fixa, o Horizontal (1fr por padrão) estica o ListItem
+   até preencher a lista inteira na linha selecionada. */
+.song-row {
+    height: 1;
+}
+
+.song-title {
+    width: 1fr;
+}
+
+.song-duration {
+    width: auto;
+    text-align: right;
 }
 
 /* Button */
 Button {
-    border: solid $secondary;
+    border: solid $foreground 25%;
 }
 
 Button.-primary {
@@ -349,28 +478,28 @@ Button.-error {
 
 /* Input */
 Input {
-    background: $surface;
-    border: solid $secondary;
+    background: $background;
+    border: solid $foreground 25%;
 }
 
 Input:focus {
-    border: solid $primary;
+    border: solid $foreground 55%;
 }
 
 /* Select */
 Select {
-    background: $surface;
-    border: solid $secondary;
+    background: $background;
+    border: solid $foreground 25%;
 }
 
 Select:focus {
-    border: solid $primary;
+    border: solid $foreground 55%;
 }
 
 /* Collapsible */
 Collapsible {
-    background: $surface;
-    border: solid $secondary;
+    background: $background;
+    border: solid $foreground 25%;
 }
 
 Collapsible > CollapsibleTitle {
@@ -400,7 +529,7 @@ HelpScreen {
     height: auto;
     max-height: 90%;
     overflow-y: auto;
-    border: solid $primary;
+    border: solid $foreground 25%;
     background: $surface;
     padding: 1 2;
 }
@@ -449,7 +578,7 @@ PlaylistPickerScreen {
     width: 64;
     max-width: 90%;
     height: auto;
-    border: solid $primary;
+    border: solid $foreground 25%;
     background: $surface;
     padding: 1 2;
 }
@@ -470,7 +599,7 @@ PlaylistPickerScreen {
     max-width: 90%;
     height: auto;
     max-height: 80%;
-    border: solid $primary;
+    border: solid $foreground 25%;
     background: $surface;
     padding: 1 2;
 }
@@ -524,7 +653,7 @@ QueueScreen {
     max-width: 90%;
     height: auto;
     max-height: 80%;
-    border: solid $primary;
+    border: solid $foreground 25%;
     background: $surface;
     padding: 1 2;
 }

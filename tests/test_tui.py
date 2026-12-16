@@ -441,7 +441,9 @@ async def test_search_shows_albums_with_type_marker(monkeypatch):
 
         label = str(albums.children[0].query_one(Label).render())
         assert "Álbum Teste" in label
-        assert "Album" in label and "2019" in label  # marcador do tipo
+        # Tipo/ano moram no Static à direita da linha (.song-duration).
+        meta = str(albums.children[0].query_one(".song-duration", Static).render())
+        assert "Album" in meta and "2019" in meta  # marcador do tipo
 
         # Sem álbuns, a seção some e a lista de músicas ocupa o espaço
         screen.display_search_results(SearchResult(tracks=(_song("v2", "Só música"),)))
@@ -3783,7 +3785,7 @@ async def test_estados_da_aba_downloads(monkeypatch):
         await pilot.pause()
         assert not message.display
         assert table.display and table.row_count == 1
-        assert "⬇︎" in str(table.get_row_at(0))
+        assert "DL" in str(table.get_row_at(0))
 
         # concluída + com falhas: as duas linhas convivem na tabela
         done = DownloadTask(video_id="b", title="Feita", id="t-ok")
@@ -3801,7 +3803,7 @@ async def test_estados_da_aba_downloads(monkeypatch):
         await pilot.pause()
         assert table.row_count == 2
         joined = str([table.get_row_at(i) for i in range(2)])
-        assert "✅" in joined and "❌" in joined
+        assert "OK" in joined and "ERR" in joined
         # T17.1/R8: o desfecho da adoção tem coluna própria ("Já existia").
         assert "Já existia" in str(table.get_row_at(0))
         assert "Já existia" not in str(table.get_row_at(1))

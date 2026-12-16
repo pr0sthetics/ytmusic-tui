@@ -17,7 +17,6 @@ from textual.widgets import (
     Checkbox,
     Collapsible,
     DataTable,
-    Header,
     Input,
     Label,
     ListItem,
@@ -29,6 +28,7 @@ from textual.widgets import (
     TabPane,
 )
 
+from ytmusic_tui import __version__
 from ytmusic_tui.api import ytmusic
 from ytmusic_tui.api.models import Album, AlbumDetail, SearchResult, Track
 from ytmusic_tui.config import (
@@ -50,6 +50,7 @@ from ytmusic_tui.tui.messages import (
     ALBUM_LOADING,
     ALBUM_WITHOUT_ID,
     DOWNLOADS_EMPTY_TEXT,
+    DOWNLOADS_FOOTER_TEXT,
     INVALID_VALUE,
     PLAYLISTS_EMPTY_TEXT,
     SEARCH_INIT_DETAIL,
@@ -198,11 +199,16 @@ class MainScreen(
 
     def compose(self) -> ComposeResult:
         active_theme = resolve_theme(settings.theme)
-        yield Header(show_clock=True)
+        yield Horizontal(
+            Static(f"ytmusic-tui {__version__}", id="app-header-left"),
+            Static("", id="app-header-center"),
+            Static("F1 Ajuda", id="app-header-right"),
+            id="app-header",
+        )
 
         with TabbedContent(initial="tab-search", id="main-tabs"):
-            with TabPane("🎵 Playlists", id="tab-playlists"):
-                yield Static("[b]🎵 Playlists locais[/b]", classes="section-title")
+            with TabPane("Playlists", id="tab-playlists"):
+                yield Static("[b]Playlists locais[/b]", classes="section-title")
                 with Vertical(id="playlists-body"):
                     yield Static(PLAYLISTS_EMPTY_TEXT, id="playlists-message")
                     yield PlaylistListView(id="playlists-list")
@@ -210,22 +216,22 @@ class MainScreen(
                     yield Static("", id="playlist-legend")
                     yield TrackListView(id="playlist-tracks")
 
-            with TabPane("🔍 Busca", id="tab-search"):
+            with TabPane("Busca", id="tab-search"):
                 yield SearchInput(id="search-input")
                 with Vertical(id="search-results"):
                     yield Static(
                         "Digite algo e pressione Enter para buscar.",
                         id="search-message",
                     )
-                    yield Static("🎵 Músicas", id="search-songs-title", classes="list-title")
+                    yield Static("Músicas", id="search-songs-title", classes="list-title")
                     yield SongListView(id="search-songs")
-                    yield Static("🎬 Vídeos", id="search-videos-title", classes="list-title")
+                    yield Static("Vídeos", id="search-videos-title", classes="list-title")
                     yield SongListView(id="search-videos")
-                    yield Static("💿 Álbuns", id="search-albums-title", classes="list-title")
+                    yield Static("Álbuns", id="search-albums-title", classes="list-title")
                     yield AlbumListView(id="search-albums")
 
-            with TabPane("💿 Álbum", id="tab-album"):
-                yield Static("💿 Nenhum álbum aberto", id="album-header", classes="section-title")
+            with TabPane("Álbum", id="tab-album"):
+                yield Static("Nenhum álbum aberto", id="album-header", classes="section-title")
                 with Vertical(id="album-body"):
                     yield Static(
                         "Busque um álbum na aba Busca e pressione Enter para abri-lo aqui.",
@@ -236,8 +242,8 @@ class MainScreen(
                     )
                     yield SongListView(id="album-songs")
 
-            with TabPane("📚 Biblioteca", id="tab-library"):
-                yield Static("[b]📚 Biblioteca local[/b]", classes="section-title")
+            with TabPane("Biblioteca", id="tab-library"):
+                yield Static("[b]Biblioteca local[/b]", classes="section-title")
                 with Vertical(id="library-body"):
                     yield Static(LIBRARY_EMPTY_TEXT, id="library-message")
                     yield LibraryListView(id="library-list")
@@ -245,13 +251,14 @@ class MainScreen(
                     yield Static("", id="library-album-header", classes="section-title")
                     yield TrackListView(id="library-album-tracks")
 
-            with TabPane("📥 Downloads", id="tab-downloads"):
+            with TabPane("Downloads", id="tab-downloads"):
                 yield Static("[b]Gerenciador de Downloads[/b]", classes="section-title")
                 yield Static(DOWNLOADS_EMPTY_TEXT, id="downloads-message")
-                yield DataTable(id="downloads-table")
+                yield DataTable(id="downloads-table", cursor_type="row")
+                yield Static(DOWNLOADS_FOOTER_TEXT, id="downloads-footer")
 
-            with TabPane("🎨 Temas", id="tab-themes"):
-                yield Static("[b]🎨 Temas[/b]", classes="section-title")
+            with TabPane("Temas", id="tab-themes"):
+                yield Static("[b]Temas[/b]", classes="section-title")
                 with Horizontal(id="themes-body"):
                     with Vertical(id="themes-list-panel"):
                         yield Static(THEMES_HINT, id="themes-hint")
@@ -275,7 +282,7 @@ class MainScreen(
                         yield Static("", id="theme-preview")
                 yield Static(THEMES_FOOTER, id="themes-footer")
 
-            with TabPane("⚙︎ Config", id="tab-settings"):  # noqa: SIM117 (compose Textual)
+            with TabPane("Config", id="tab-settings"):  # noqa: SIM117 (compose Textual)
                 with Vertical(id="settings-content"):
                     yield Static("[b]Configurações[/b]", classes="section-title")
                     with Collapsible(title="Conta", collapsed=False):
@@ -353,7 +360,33 @@ class MainScreen(
         """Texto de status da conta (o app opera sem login)."""
         return "Status: [green]Modo anônimo (sem conta)[/green]"
 
+    def _update_app_header(self, pane_id: str | None) -> None:
+        """Centro da faixa superior: o nome da aba ativa, sempre atual.
+
+        Chamado no mount (aba inicial), a cada troca de aba e quando a
+        aba de álbum ativa ganha o título do álbum aberto — os três
+        momentos em que o rótulo muda sem passar pelos outros.
+        """
+        try:
+            center = self.query_one("#app-header-center", Static)
+        except Exception:
+            return
+        if pane_id == "tab-album":
+            tab = self._album_tab()
+            center.update((tab.label_text if tab is not None else "") or "Álbum")
+            return
+        labels = {
+            "tab-search": "Busca",
+            "tab-downloads": "Downloads",
+            "tab-library": "Biblioteca",
+            "tab-playlists": "Playlists",
+            "tab-themes": "Temas",
+            "tab-settings": "Config",
+        }
+        center.update(labels.get(pane_id or "", "Busca"))
+
     def on_mount(self) -> None:
+        self._update_app_header("tab-search")
         self.query_one("#search-songs", SongListView).display = False
         self.query_one("#search-songs-title", Static).display = False
         self.query_one("#search-videos", SongListView).display = False
@@ -404,6 +437,7 @@ class MainScreen(
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
         """Atualiza o conteúdo da aba ao ser ativada."""
         pane_id = getattr(event.pane, "id", None)
+        self._update_app_header(pane_id)
         if pane_id == "tab-library":
             self.refresh_library()
         elif pane_id == "tab-playlists":
@@ -434,7 +468,13 @@ class MainScreen(
         if visible:
             tab.remove_class("-hidden")
             if title:
-                tab.label = f"💿 {title[:18]}"
+                tab.label = title[:18]
+                # Sem TabActivated aqui: se a aba de álbum já é a ativa,
+                # o centro da faixa superior segue o título novo.
+                with contextlib.suppress(Exception):
+                    tabs = self.query_one("#main-tabs", TabbedContent)
+                    if tabs.active == "tab-album":
+                        self._update_app_header("tab-album")
         else:
             tab.add_class("-hidden")
 
@@ -452,7 +492,7 @@ class MainScreen(
             count = len(album.tracks)
         parts = [part for part in (artist, year, f"{count} faixas" if count else "") if part]
         suffix = f" — {escape_markup(' · '.join(parts))}" if parts else ""
-        header.update(f"💿 [b]{escape_markup(title)}[/b]{suffix}")
+        header.update(f"[b]{escape_markup(title)}[/b]{suffix}")
 
     def _render_album_message(self, text: str) -> None:
         """Mostra (ou oculta, com texto vazio) a mensagem da aba de álbum."""
