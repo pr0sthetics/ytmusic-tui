@@ -21,7 +21,6 @@ from textual.message import Message
 from textual.timer import Timer
 from textual.widgets import TabbedContent
 
-from ytmusic_tui.api import ytmusic
 from ytmusic_tui.config import settings
 from ytmusic_tui.download import download_manager
 from ytmusic_tui.library import db_manager
@@ -229,8 +228,9 @@ class YTMusicTUI(App):
         if self.db_error is None:
             download_manager.recover_interrupted()
 
-        # Inicializar API (cliente anônimo; nenhum login necessário)
-        ytmusic.initialize()
+        # A API inicializa preguiçosa na primeira chamada real (busca/play
+        # em worker): importar requests/ytmusicapi aqui custava ~200ms
+        # antes do primeiro frame para quem só abriu a TUI.
 
         # Configurar callbacks do player
         player.on_event(self._on_player_event)

@@ -12,6 +12,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import Screen
+from textual.timer import Timer
 from textual.widgets import (
     Button,
     Checkbox,
@@ -196,6 +197,14 @@ class MainScreen(
         # Épocas de render (T12-R2): só a operação mais recente pinta a tela.
         self._search_epoch: int = 0
         self._album_epoch: int = 0
+        # Debounce da prévia de temas: atribuir app.theme re-estiliza a
+        # árvore inteira (~255 nós, centenas de ms), então setas rápidas
+        # na lista só pintam o painel lateral na hora e aplicam o tema
+        # global quando o cursor para — ou na hora, no Enter/descarte.
+        self._preview_timer: Timer | None = None
+        # Última tupla de células por tarefa na tabela de downloads: o
+        # tick de 0,5s só chama update_cell no que realmente mudou.
+        self._cells_cache: dict[str, tuple[Any, ...]] = {}
 
     def compose(self) -> ComposeResult:
         active_theme = resolve_theme(settings.theme)
@@ -647,21 +656,46 @@ class MainScreen(
                 view.index = self._theme_index(resolve_theme(settings.theme))
             view.focus()
 
-    def _preview_theme(self, key: str) -> None:
-        """Aplica a prévia ao vivo e atualiza o painel lateral."""
+    def _preview_theme(self, key: str, *, immediate: bool = False) -> None:
+        """Prévia ao vivo: painel imediato, tema global com debounce.
+
+        Trocar ``app.theme`` dispara o refresh_css do Textual na tela
+        inteira — centenas de ms por seta. Navegar rápido pela lista
+        só redesenha o painel lateral (que já mostra as cores do tema
+        candidato) e aplica o tema de verdade ao parar por 150ms.
+        ``immediate=True`` (Enter e descarte) aplica na hora e cancela
+        qualquer debounce pendente.
+        """
         resolved = resolve_theme(key)
-        if self.app.theme != resolved:
-            self.app.theme = resolved
         info = THEME_BY_KEY.get(resolved)
         if info is not None:
             with contextlib.suppress(Exception):
                 self.query_one("#theme-preview", Static).update(render_theme_preview(info))
+        if immediate or self.app.theme == resolved:
+            self._cancel_preview_timer()
+            if self.app.theme != resolved:
+                self.app.theme = resolved
+            return
+        self._cancel_preview_timer()
+        self._preview_timer = self.set_timer(0.15, lambda: self._apply_preview_theme(resolved))
+
+    def _apply_preview_theme(self, resolved_key: str) -> None:
+        """Fim do debounce: aplica o tema candidato de uma vez."""
+        self._preview_timer = None
+        if self.app.theme != resolved_key:
+            self.app.theme = resolved_key
+
+    def _cancel_preview_timer(self) -> None:
+        if self._preview_timer is not None:
+            self._preview_timer.stop()
+            self._preview_timer = None
 
     def _discard_theme_preview(self) -> None:
         """Volta ao tema salvo ao sair da aba sem confirmar a prévia."""
         saved = resolve_theme(settings.theme)
+        self._cancel_preview_timer()
         if self.app.theme != saved:
-            self._preview_theme(saved)
+            self._preview_theme(saved, immediate=True)
 
     def _refresh_theme_labels(self, active_key: str) -> None:
         """Atualiza o marcador ✓ sem remontar a lista (preserva o cursor)."""
@@ -676,7 +710,7 @@ class MainScreen(
             return
         info = THEME_CATALOG[view.index]
         # Garante o tema mesmo se o Enter veio de um clique sem Highlighted.
-        self._preview_theme(info.key)
+        self._preview_theme(info.key, immediate=True)
         if self._save_setting(theme=info.key):
             self._toast(theme_applied(info.label))
         self._refresh_theme_labels(info.key)

@@ -30,16 +30,22 @@ delega para o módulo-folha ``urls``, o único lugar do ``src/`` onde o
 literal da URL existe — o player e o download também pegam de lá.
 """
 
+from __future__ import annotations
+
 import functools
 import logging
 import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from typing import TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
-import requests
-from ytmusicapi import YTMusic
+# ``requests`` e ``ytmusicapi`` NÃO entram no import do pacote: somam
+# ~200ms de CPU e a TUI abre sem tocar a rede. O cliente real carrega os
+# dois na primeira chamada (worker de busca/playback), via
+# ``_ytmusic_class`` e imports locais em ``_new_session``/``classify``.
+if TYPE_CHECKING:
+    import requests
 
 from ytmusic_tui.api.adapt import (
     album_detail_from_raw,
@@ -70,6 +76,32 @@ CONNECT_TIMEOUT_S = 5.0
 READ_TIMEOUT_S = 15.0
 
 
+# Ponto de injeção dos testes de transporte (monkeypatch em
+# ``api_module.YTMusic``): None em produção — a classe real vem de
+# ``_ytmusic_class`` sob demanda. Manter o nome no módulo é o contrato
+# que os testes já usam para trocar o transporte sem rede.
+YTMusic: Any = None
+
+_YTMusicClass: Any = None
+
+
+def _ytmusic_class() -> Any:
+    """A classe ``YTMusic`` sob demanda, uma única vez.
+
+    Um nome ``YTMusic`` no módulo (injeção dos testes de transporte via
+    monkeypatch) tem prioridade e dispensa o import real.
+    """
+    patched = globals().get("YTMusic")
+    if patched is not None:
+        return patched
+    global _YTMusicClass
+    if _YTMusicClass is None:
+        from ytmusicapi import YTMusic as ytmusic_cls
+
+        _YTMusicClass = ytmusic_cls
+    return _YTMusicClass
+
+
 def _new_session() -> requests.Session:
     """Sessão requests com timeouts separados — seam do ytmusicapi.
 
@@ -78,6 +110,8 @@ def _new_session() -> requests.Session:
     do default. O ``partial`` existe porque o ytmusicapi chama
     ``session.post/get`` sem passar ``timeout``.
     """
+    import requests
+
     session = requests.Session()
     session.request = functools.partial(  # type: ignore[method-assign]
         session.request, timeout=(CONNECT_TIMEOUT_S, READ_TIMEOUT_S)
@@ -141,7 +175,7 @@ class YTMusicAPI:
             # YTMusic() anônimo não faz chamadas de rede no construtor; o
             # visitor id só é obtido de forma lazy na primeira requisição.
             # A sessão própria aplica os timeouts separados (T10-R3).
-            client = YTMusic(requests_session=_new_session())
+            client = _ytmusic_class()(requests_session=_new_session())
             self._local.client = client
             with self._clients_lock:
                 self._clients.append(client)

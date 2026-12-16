@@ -85,6 +85,7 @@ class DownloadController:
     # Estado e membros fornecidos pela tela host (o mypy analisa cada mixin
     # isoladamente; as declarações abaixo existem só na checagem de tipos).
     _current_album: AlbumDetail | None
+    _cells_cache: dict[str, tuple[Any, ...]]
     if TYPE_CHECKING:
         app: Any
 
@@ -160,15 +161,26 @@ class DownloadController:
             # Só reconstrói quando a lista mudou (inclusão/remoção/ordem).
             # ``clear()`` sem ``columns=True`` mantém as colunas e as chaves.
             table.clear()
+            self._cells_cache = {}
             for task in rows:
-                table.add_row(*self._download_cells(task), key=task.id)
+                cells = self._download_cells(task)
+                self._cells_cache[task.id] = cells
+                table.add_row(*cells, key=task.id)
         else:
-            # Mesma lista: atualiza as células no lugar (progresso/status).
+            # Mesma lista: atualiza no lugar só a célula que mudou. Sem a
+            # comparação, cada tick (0,5s) reescrevia as 8 células de
+            # todas as linhas — e update_cell força refresh sempre.
             for task in rows:
-                for (_, column_key), value in zip(
-                    self._DOWNLOAD_COLUMNS, self._download_cells(task), strict=True
+                cells = self._download_cells(task)
+                previous = self._cells_cache.get(task.id)
+                self._cells_cache[task.id] = cells
+                if previous == cells:
+                    continue
+                for index, ((_, column_key), value) in enumerate(
+                    zip(self._DOWNLOAD_COLUMNS, cells, strict=True)
                 ):
-                    table.update_cell(task.id, column_key, value)
+                    if previous is None or previous[index] != value:
+                        table.update_cell(task.id, column_key, value)
 
         if rows:
             index = min(previous_index, len(rows) - 1)

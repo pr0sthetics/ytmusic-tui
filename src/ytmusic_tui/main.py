@@ -68,9 +68,9 @@ def _doctor_exit_code() -> int:
 def main(argv: list[str] | None = None) -> None:
     """Inicia a TUI (padrão) ou roda o ``doctor``; sem mpv, mensagem amigável.
 
-    O import de ``mpv`` (python-mpv) carrega a libmpv do sistema e falha com
-    ``OSError`` se ela não existir — o melhor primeiro contato possível com
-    quem acabou de instalar o app é uma mensagem clara, não um traceback.
+    A libmpv do sistema é sondada antes de abrir a TUI (o import do pacote
+    ``mpv`` é preguiçoso) — o melhor primeiro contato possível com quem
+    acabou de instalar o app é uma mensagem clara, não um traceback.
     ``ConfigError`` (diretório de dados inacessível etc.) segue o mesmo
     princípio: mensagem curta e saída limpa (§8.3/T06).
     """
@@ -99,6 +99,22 @@ def main(argv: list[str] | None = None) -> None:
 
     if (config_error := configuration_error()) is not None:
         raise SystemExit(_report_invalid_configuration(str(config_error)))
+
+    # Sonda barata da libmpv: o import do pacote ``mpv`` ficou preguiçoso
+    # no player (startup não paga ~120ms), então sem isto a ausência da
+    # biblioteca só apareceria no primeiro play, sem nada amigável.
+    from ctypes.util import find_library
+
+    if sys.platform != "win32" and find_library("mpv") is None and find_library("libmpv") is None:
+        print(
+            "ytmusic-tui precisa do player mpv instalado (o pacote `mpv` da sua "
+            "distro traz a libmpv):\n"
+            "  Debian/Ubuntu/Mint/LMDE:  sudo apt install mpv libmpv-dev\n"
+            "  Fedora:                   sudo dnf install mpv\n"
+            "  Arch/Manjaro/EndeavourOS: sudo pacman -S mpv",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
 
     try:
         from ytmusic_tui.tui.app import main as run

@@ -14,13 +14,41 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-import mpv
-
 from ytmusic_tui.config import settings
 from ytmusic_tui.diagnostics import mask_diagnostics
 from ytmusic_tui.log import log_event
 
 logger = logging.getLogger(__name__)
+
+_mpv_module: Any = None
+
+
+def _load_mpv() -> Any:
+    """Importa o python-mpv só no primeiro uso real.
+
+    Importar o pacote custa ~120ms (mais a libmpv) e nada no caminho de
+    abertura da TUI precisa dele — o handle ``MPV`` só nasce em
+    ``_ensure_mpv_started``. A sonda de presença continua no startup
+    (``main.py``), então aqui o import pode simplesmente acontecer.
+    """
+    global _mpv_module
+    if _mpv_module is None:
+        import mpv
+
+        _mpv_module = mpv
+        # Fica no namespace do módulo: o ``__getattr__`` abaixo só é
+        # consultado na primeira leitura, igual a um import comum.
+        globals()["mpv"] = mpv
+    return _mpv_module
+
+
+def __getattr__(name: str) -> Any:
+    """``player.mpv`` sob demanda (PEP 562) — inclusive para os testes
+    que patcham ``MPV`` no módulo real, como faziam com o import eager."""
+    if name == "mpv":
+        return _load_mpv()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 # Níveis do python-mpv (strings) → níveis da biblioteca padrão.
 _MPV_LOG_LEVELS = {
@@ -101,7 +129,7 @@ class MPVPlayer:
     }
 
     def __init__(self) -> None:
-        self._mpv: mpv.MPV | None = None
+        self._mpv: Any = None
         self._state = PlayerState.STOPPED
         self._current_track: TrackInfo | None = None
         self._callbacks: list[Callable[[PlayerEvent], None]] = []
@@ -174,7 +202,7 @@ class MPVPlayer:
         # o handle (observado em ambiente com LANG=en_US.UTF-8).
         locale.setlocale(locale.LC_NUMERIC, "C")
 
-        self._mpv = mpv.MPV(log_handler=self._on_mpv_log, loglevel="warn", **player_kwargs)
+        self._mpv = _load_mpv().MPV(log_handler=self._on_mpv_log, loglevel="warn", **player_kwargs)
 
         # P02: o volume já vem no construtor; o mute é estado nosso e precisa
         # ser reaplicado a cada handle novo (novo ``start()`` ou reinício).

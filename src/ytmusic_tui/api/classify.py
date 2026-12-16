@@ -20,14 +20,6 @@ o classificador nunca re-embrulha erro interno.
 import json
 import re
 
-import requests
-from ytmusicapi.exceptions import (
-    YTMusicError,
-    YTMusicGatedError,
-    YTMusicServerError,
-    YTMusicUserError,
-)
-
 from ytmusic_tui.errors import (
     APIError,
     InvalidResponseError,
@@ -36,6 +28,10 @@ from ytmusic_tui.errors import (
     RateLimitError,
     ServiceUnavailableError,
 )
+
+# ``requests`` e ``ytmusicapi.exceptions`` são importados dentro de
+# ``classify_exception``: classificamos a falha de quem já chamou o
+# transporte, e abrir a TUI não pode pagar esses imports (~200ms).
 
 __all__ = ["classify_exception"]
 
@@ -52,6 +48,14 @@ def classify_exception(exc: Exception, *, context: str = "") -> APIError:
     """
     if isinstance(exc, APIError):
         return exc
+    import requests
+    from ytmusicapi.exceptions import (
+        YTMusicError,
+        YTMusicGatedError,
+        YTMusicServerError,
+        YTMusicUserError,
+    )
+
     prefix = f"{context}: " if context else ""
 
     # --- falhas de rede (transitórias, exceto TLS/proxy/redirecionamento) --

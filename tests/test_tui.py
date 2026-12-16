@@ -262,7 +262,9 @@ async def test_aba_temas_lista_previa_e_persiste(monkeypatch):
 
         nord_index = next(index for index, info in enumerate(THEME_CATALOG) if info.key == "nord")
         view.index = nord_index
-        await pilot.pause()
+        # O tema global aplica com debounce de 150ms (o painel, já abaixo,
+        # é imediato) — espera o timer antes de afirmar app.theme.
+        await pilot.pause(0.25)
         assert app.theme == "nord"
         assert app.theme_variables["background"].lower() == "#2e3440"
         assert "Nord" in preview.render().plain
