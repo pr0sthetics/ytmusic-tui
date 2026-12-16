@@ -6,6 +6,8 @@ e o projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+## [0.5.0] - 2026-12-16
+
 ### Adicionado
 
 - **Aba 🎨 Temas (T18):** `Ctrl+T` abre uma aba integrada com 27 temas
@@ -49,6 +51,35 @@ e o projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/).
   barramento (`mpris/core.py`), transporte em thread GLib separada com
   comandos sempre despachados à thread da UI, degradação silenciosa sem o
   extra ou sem barramento. Setting `mpris_enabled` (padrão ligado).
+- **Detalhes do artista na API interna:** `ArtistDetail`/`get_artist`
+  (capas e anos no mesmo molde do álbum, cache com TTL próprio e
+  hardening do payload) e `find_artist_id`/`find_album_id` para
+  resolver autor e álbum a partir de uma faixa — a procura de álbum
+  cai nos álbuns do artista quando a busca direta não confirma
+  correspondência.
+- **Descoberta do ffmpeg sem Qt:** o `deps_status` localiza o ffmpeg
+  no PATH (binário local exige executável no POSIX) sem importar o
+  desktop — TUI, `doctor` e app desktop compartilham a mesma resposta
+  sobre o que está instalado.
+
+### Alterado
+
+- **Redesign visual minimalista da TUI:** header customizado (versão |
+  aba ativa | F1 Ajuda) no lugar do Header com relógio, abas flat com
+  sublinhado claro na ativa, listas planas sobre o fundo com seleção
+  invertida ocupando a linha inteira, hairlines, busca com borda fina
+  e prompt `>`, player em uma linha sem caixas (`vol 70%`), downloads
+  com cabeçalhos maiúsculos esmaecidos, status curto (`OK`/`DL`/`WAIT`/
+  `ERR`) e barrinhas de progresso, scrollbars discretas e sem emoji
+  em abas e títulos de seção.
+- **Performance da TUI:** prévia de temas com debounce de 150ms (o
+  tema global só aplica ao parar: seta rápida de ~475ms para ~115ms
+  no pilot); `mpv` e `requests`/ytmusicapi preguiçosos com preload
+  após o primeiro frame; busca com pool de 3 clientes reusados
+  (visitor-id/TLS quentes: ~1,2s → ~0,63s por busca) e `initialize()`
+  fora da thread da UI; abas Temas e Config montadas só na primeira
+  ativação (179 → 71 widgets no primeiro frame, ~270ms a menos de
+  abertura); tick de downloads reescrevendo só a célula que mudou.
 
 ### Corrigido
 
@@ -74,6 +105,23 @@ e o projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/).
   derruba mais a procura — vale como "sem correspondência" e ainda tenta
   o fallback pelo artista; falha de rede/serviço continua propagando como
   erro tipado (docstring atualizada).
+- **Biblioteca contida e busca literal:** `update_track_file` valida
+  o `download_dir` antes de gravar (registro adulterado não aponta a
+  biblioteca para fora dos downloads) e as buscas `ilike` escapam
+  `%`/`_`/`\` — consulta com esses caracteres é texto literal, não
+  curinga do LIKE.
+- **Downloads sob concorrência:** a fila passou a usar `RLock` com
+  revalidação — retry, descarte e recuperação concorrentes não
+  duplicam trabalho nem apagam temporários alheios (só quem vence a
+  remoção apaga); nomes reservados do Windows (`CON`, `PRN`, `COM1`…)
+  ganham sufixo `_`.
+- **Publicação no Windows:** o `fsync` da publicação usa handle `rb+`
+  (o `FlushFileBuffers` recusa handle só de leitura e derrubaria
+  toda publicação); o fsync de diretório é pulado no Windows.
+- **Diagnóstico sem credenciais:** a máscara de headers cobre a repr
+  de dicionário (`'Authorization': 'Bearer …'`) e Bearer cru no
+  log/`doctor`; sem `setup_logging()`, o pacote usa `NullHandler` em
+  vez do `lastResort` sem máscara.
 
 ### Documentado
 
@@ -94,6 +142,14 @@ e o projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/).
 - **Faxina PyInstaller:** removido o `ytmusic.spec` solto da raiz;
   `scripts/build_windows.ps1` empacota por flags de CLI e regenera
   o spec a cada build (artefato ignorado por `*.spec`).
+- **README — instalar o extra `[mpris]` no Linux:** o PyGObject não
+  tem wheels utilizáveis para Linux; a seção de instalação documenta
+  os pacotes `-dev` do sistema (`libcairo2-dev`,
+  `gobject-introspection` etc.) exigidos antes do install com o extra.
+- **README/site sem citações a IA:** badge, nota do topo, bullet em
+  Limitations e a seção de metodologia removidos (o conteúdo de
+  qualidade/CI já existia em detalhe na seção Development); o rodapé
+  do site perdeu o link para essa seção.
 
 ## [0.4.0] - 2026-10-27
 

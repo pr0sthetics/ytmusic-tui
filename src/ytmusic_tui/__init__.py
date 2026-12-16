@@ -9,7 +9,7 @@ Importe sempre dos submódulos, por exemplo::
 
 import logging
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 # Uso como biblioteca/doctor sem ``setup_logging()``: sem handler algum, o
 # logging cairia no ``lastResort`` (stderr, WARNING+, sem máscara). O

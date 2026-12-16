@@ -6,10 +6,10 @@ A **minimalist, fast and lightweight TUI client** for YouTube Music, right in yo
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Tests](https://img.shields.io/badge/tests-881%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-882%20passing-brightgreen)
 ![CI](https://github.com/pr0sthetics/ytmusic-tui/actions/workflows/ci.yml/badge.svg)
 
-It ships with **885 automated tests** (881 run offline by default) and real daily use, so it **actually works** — but it's pre-1.0: expect the occasional bug and missing features (see **Limitations**). Found a bug? Open an [issue](https://github.com/pr0sthetics/ytmusic-tui/issues). PRs are very welcome! 💜
+It ships with **886 automated tests** (882 run offline by default) and real daily use, so it **actually works** — but it's pre-1.0: expect the occasional bug and missing features (see **Limitations**). Found a bug? Open an [issue](https://github.com/pr0sthetics/ytmusic-tui/issues). PRs are very welcome! 💜
 
 ---
 
@@ -468,7 +468,7 @@ than the app).
 
 **Young project:**
 - Interface and messages **in Portuguese**
-- The 881 offline tests cover the main flow, but the occasional bug is expected
+- The 882 offline tests cover the main flow, but the occasional bug is expected
 - No lyrics or equalizer (Roadmap). Automatic radio continues the queue with related tracks; it is not a personalized home or a generated playlist. **27 themes** are available in the 🎨 Temas tab and persist in the config; custom user theme files are not supported yet. On Linux, the optional `[mpris]` extra announces `org.mpris.MediaPlayer2.ytmusic_tui` on the session bus (media keys, sound applets and `playerctl` control the TUI without focusing it); without the extra or a bus, the app runs unchanged.
 
 ## 🆘 When something breaks (and it's not the app)
@@ -533,7 +533,7 @@ ytmusic-tui/
 │       ├── similar.py         # Picks the next radio track (dedupe, seed chain)
 │       ├── widgets.py         # Custom widgets (lists, player bar)
 │       └── *_controller.py    # Playback, downloads, library and playlists (mixins)
-└── tests/                     # 881 offline tests in layers (L1 mocks + L2 local) + 4 opt-in
+└── tests/                     # 882 offline tests in layers (L1 mocks + L2 local) + 4 opt-in
 ```
 
 ## 🛠️ Development

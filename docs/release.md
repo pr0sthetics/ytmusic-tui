@@ -72,8 +72,8 @@ uv lock --check
 uv run pytest -q
 ```
 
-**Critério:** tudo verde. A contagem de referência atual (v0.4.0) é
-**712 passed + 4 skipped** — contagem diferente na release é para
+**Critério:** tudo verde. A contagem de referência atual (v0.5.0) é
+**882 passed + 4 skipped** — contagem diferente na release é para
 investigar, nunca para "ajustar". Atualize esta referência a cada release.
 
 ### 3. Rodar L3/L4 definidos para a release (obrigatórios, locais)
