@@ -423,6 +423,28 @@ class MainScreen(
         # Reconciliação de arquivos/temporários (§5.3/T03), fora do loop:
         # avisa por toast só quando há o que reportar.
         self.start_reconciliation()
+        # Warm-up dos imports preguiçosos (mpv, requests/ytmusicapi) em
+        # thread separada, 0,8s depois do primeiro frame assentado: sem
+        # isto a primeira busca e o primeiro play pagariam ~300ms de
+        # import na hora; disparar já no refresh disputaria GIL com a
+        # montagem e atrasaria o frame em vez de adiantar a busca.
+        self.set_timer(0.8, self._preload_lazy_imports)
+
+    def _preload_lazy_imports(self) -> None:
+        """Carrega mpv/requests/ytmusicapi em background, sem rede."""
+
+        def _warm() -> None:
+            with contextlib.suppress(Exception):
+                from ytmusic_tui.api import _new_session, _ytmusic_class
+
+                _ytmusic_class()
+                _new_session()
+            with contextlib.suppress(Exception):
+                from ytmusic_tui.player import _load_mpv
+
+                _load_mpv()
+
+        threading.Thread(target=_warm, name="preload-imports", daemon=True).start()
 
     def on_resize(self, event: events.Resize) -> None:
         """Marca a tela como compacta em terminais pequenos (via CSS).
