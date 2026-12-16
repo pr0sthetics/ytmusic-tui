@@ -423,26 +423,29 @@ class MainScreen(
         # Reconciliação de arquivos/temporários (§5.3/T03), fora do loop:
         # avisa por toast só quando há o que reportar.
         self.start_reconciliation()
-        # Warm-up dos imports preguiçosos (mpv, requests/ytmusicapi) em
-        # thread separada, 0,8s depois do primeiro frame assentado: sem
-        # isto a primeira busca e o primeiro play pagariam ~300ms de
-        # import na hora; disparar já no refresh disputaria GIL com a
-        # montagem e atrasaria o frame em vez de adiantar a busca.
+        # Warm-up em thread separada, 0,8s depois do primeiro frame
+        # assentado: imports preguiçosos (mpv, requests/ytmusicapi) e o
+        # pool de clientes de busca já com visitor-id/TLS quentes. Sem
+        # isto a primeira busca/play pagaria tudo na hora (~300ms de
+        # import + ~0,5s de visitor-id por cliente); disparar já no
+        # refresh disputaria GIL com a montagem e atrasaria o frame em
+        # vez de adiantar a busca.
         self.set_timer(0.8, self._preload_lazy_imports)
 
     def _preload_lazy_imports(self) -> None:
-        """Carrega mpv/requests/ytmusicapi em background, sem rede."""
+        """Aquece mpv e o pool de busca em background."""
 
         def _warm() -> None:
-            with contextlib.suppress(Exception):
-                from ytmusic_tui.api import _new_session, _ytmusic_class
-
-                _ytmusic_class()
-                _new_session()
+            # Imports primeiro (CPU-bound, ~200ms): destravam qualquer
+            # play/busca que chegue no meio do resto do warm-up.
             with contextlib.suppress(Exception):
                 from ytmusic_tui.player import _load_mpv
 
                 _load_mpv()
+            # Rede (visitor-id dos 3 clientes do pool): por último, só
+            # espera de socket — não disputa GIL com a digitação.
+            with contextlib.suppress(Exception):
+                ytmusic.warm_search_clients()
 
         threading.Thread(target=_warm, name="preload-imports", daemon=True).start()
 
@@ -1025,11 +1028,16 @@ class MainScreen(
         self._search_epoch += 1
         epoch = self._search_epoch
 
-        if not ytmusic.initialize():
+        # initialize() pode pagar o import de requests/ytmusicapi na 1ª vez
+        # (~150ms medidos): na thread da UI isso congela a tela bem no Enter.
+        # O gate roda no executor (o cliente real é o do pool, nos workers).
+        if not await asyncio.to_thread(ytmusic.initialize):
             if epoch == self._search_epoch:
                 self._render_search_message(
                     search_error(SEARCH_INIT_DETAIL, next_action=SEARCH_INIT_NEXT)
                 )
+            return
+        if epoch != self._search_epoch:
             return
 
         # Nova busca abandona a anterior (T10-R3, A1): o evento faz o retry

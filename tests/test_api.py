@@ -710,28 +710,36 @@ def test_literal_da_url_de_watch_so_existe_no_modulo_folha(tmp_path):
     assert _watch_literal_offenders(src) == []
 
 
-def test_busca_concorrente_isola_cliente_por_thread(monkeypatch):
-    """A14: nenhum cliente é usado por duas threads ao mesmo tempo.
+def test_busca_reusa_clientes_sem_uso_concorrente(monkeypatch):
+    """A14: o pool serve um cliente por request — nunca dois ao mesmo tempo.
 
-    O ``ThreadPoolExecutor`` reaproveita threads; cada uma mantém o próprio
-    ``YTMusic``/sessão. O fake registra as threads que o usaram e a asserção
-    falha se um cliente for compartilhado.
+    ``requests.Session``/``YTMusic`` não têm garantia de thread-safety para
+    uso concorrente, mas migrar de thread entre requests sequenciais é
+    seguro: é isso que o checkout garante. O fake conta usuários ativos por
+    cliente (inclusive sob contenção, com sleep dentro do request) e o
+    total de clientes prova o reuso — 10 buscas, 3 clientes, não 30.
     """
 
     class _ThreadFake:
         def __init__(self, *args, **kwargs):  # noqa: ANN002, ANN003 - fake
-            self.users: set[int] = set()
+            self.active = 0
+            self.max_active = 0
             self._lock = threading.Lock()
 
         def search(self, query, filter=None, limit=None, ignore_spelling=False):
             with self._lock:
-                self.users.add(threading.get_ident())
-            time.sleep(0.005)
-            if filter == "albums":
-                return [{"resultType": "album", "title": "A", "browseId": "b"}]
-            if filter == "videos":
-                return [{"resultType": "video", "title": "V", "videoId": "v"}]
-            return [{"resultType": "song", "title": "S", "videoId": "s"}]
+                self.active += 1
+                self.max_active = max(self.max_active, self.active)
+            try:
+                time.sleep(0.01)
+                if filter == "albums":
+                    return [{"resultType": "album", "title": "A", "browseId": "b"}]
+                if filter == "videos":
+                    return [{"resultType": "video", "title": "V", "videoId": "v"}]
+                return [{"resultType": "song", "title": "S", "videoId": "s"}]
+            finally:
+                with self._lock:
+                    self.active -= 1
 
     monkeypatch.setattr(api_module, "YTMusic", _ThreadFake)
     api = YTMusicAPI()
@@ -739,8 +747,21 @@ def test_busca_concorrente_isola_cliente_por_thread(monkeypatch):
     for index in range(10):
         api.search_catalog(f"consulta-{index}", songs_limit=1, albums_limit=1, videos_limit=1)
 
-    assert len(api._clients) >= 2  # UI + pelo menos um worker
-    assert all(len(client.users) == 1 for client in api._clients)
+    assert len(api._clients) == 3  # o pool inteiro, reusado nas 10 buscas
+    assert all(client.max_active == 1 for client in api._clients)
+
+
+def test_warm_search_clients_reusa_os_mesmos_clientes(fake_ytmusic):
+    """O warm-up do preload cria o pool uma vez; a busca reusa esses clientes."""
+    api = YTMusicAPI()
+
+    api.warm_search_clients()
+    api.warm_search_clients()
+
+    assert len(api._clients) == 3
+    result = api.search_catalog("coldplay", songs_limit=1, albums_limit=1, videos_limit=1)
+    assert result.tracks[0].video_id == "vid-coldplay"
+    assert len(api._clients) == 3  # nenhum cliente novo na primeira busca
 
 
 def test_falha_na_busca_nao_espera_as_chamadas_lentas(monkeypatch):

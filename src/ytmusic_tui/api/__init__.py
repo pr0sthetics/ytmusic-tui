@@ -32,6 +32,7 @@ literal da URL existe — o player e o download também pegam de lá.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import logging
 import threading
@@ -74,6 +75,12 @@ T = TypeVar("T")
 #: antes via ``should_abort`` (nova busca).
 CONNECT_TIMEOUT_S = 5.0
 READ_TIMEOUT_S = 15.0
+
+#: Quantos clientes ``YTMusic`` a busca mantém aquecidos (um por filtro
+#: paralelo). Cliente novo paga, no primeiro request, um GET extra de
+#: ``visitor-id`` + TLS novo (~0,5s medidos) — reusar o pool é o que separa
+#: uma busca de ~0,6s de uma de ~1,2s.
+_SEARCH_POOL_SIZE = 3
 
 
 # Ponto de injeção dos testes de transporte (monkeypatch em
@@ -135,14 +142,19 @@ class YTMusicAPI:
         self._policy = policy or RetryPolicy()
         self._sleep = sleep
         self._cache = cache
-        # A14: um cliente/sessão POR THREAD. ``requests.Session`` e o
+        # A14: um cliente/sessão por uso EXCLUSIVO. ``requests.Session`` e o
         # ``YTMusic`` (visitor id/cookies) não têm garantia de thread-safety;
-        # a busca dispara três chamadas em paralelo. O ``ThreadPoolExecutor``
-        # é reaproveitado entre buscas, então cada worker reutiliza o próprio
-        # cliente — isolamento sem criar cliente por requisição.
+        # a busca dispara três chamadas em paralelo. Os outros endpoints
+        # resolvem o cliente da thread atual (``_local``); a busca usa um
+        # pool com checkout — cada cliente serve a um único request por vez
+        # e volta ao pool ao fim, então o ``visitor-id``/TLS pagos no
+        # primeiro request são reaproveitados pelas buscas seguintes
+        # (migrar de thread entre requests é seguro; uso concorrente, não).
         self._local = threading.local()
         self._clients: list[YTMusic] = []
         self._clients_lock = threading.Lock()
+        self._search_clients: list[tuple[YTMusic, threading.Lock]] = []
+        self._search_clients_lock = threading.Lock()
         #: Cliente injetado por testes de transporte (L2): vale para todas as
         #: threads, inclusive as do pool de busca.
         self._override_client: YTMusic | None = None
@@ -172,13 +184,8 @@ class YTMusicAPI:
             return True
 
         try:
-            # YTMusic() anônimo não faz chamadas de rede no construtor; o
-            # visitor id só é obtido de forma lazy na primeira requisição.
-            # A sessão própria aplica os timeouts separados (T10-R3).
-            client = _ytmusic_class()(requests_session=_new_session())
+            client = self._new_client()
             self._local.client = client
-            with self._clients_lock:
-                self._clients.append(client)
             self._client = client
             self._initialized = True
             self.last_error = ""
@@ -189,6 +196,65 @@ class YTMusicAPI:
             self.last_error = str(e)
             return False
 
+    def _new_client(self) -> YTMusic:
+        """Um ``YTMusic`` anônimo novo, com sessão própria — sem rede no ctor.
+
+        O ``visitor-id`` só é obtido de forma lazy, no primeiro request do
+        cliente (``base_headers`` do ytmusicapi). Quem chama decide o ciclo
+        de vida: ``initialize`` guarda na thread; a busca, no pool.
+        """
+        # A sessão própria aplica os timeouts separados (T10-R3).
+        client = cast("YTMusic", _ytmusic_class()(requests_session=_new_session()))
+        with self._clients_lock:
+            self._clients.append(client)
+        return client
+
+    def _checkout_search_client(self) -> tuple[YTMusic, threading.Lock | None]:
+        """Um cliente do pool de busca, em uso exclusivo até o ``release``.
+
+        Cliente livre volta na hora; sem nenhum livre (buscas sobrepostas
+        além do pool), o excedente é temporário, criado só para aquele
+        request e nunca entra no pool. O cliente injetado por testes
+        (``_override_client``) vale para todos, como sempre valeu.
+        """
+        if self._override_client is not None:
+            return self._override_client, None
+        with self._search_clients_lock:
+            for client, lock in self._search_clients:
+                if lock.acquire(blocking=False):
+                    return client, lock
+        client = self._new_client()
+        lock = threading.Lock()
+        lock.acquire()
+        with self._search_clients_lock:
+            if len(self._search_clients) < _SEARCH_POOL_SIZE:
+                self._search_clients.append((client, lock))
+                return client, lock
+        return client, None
+
+    def warm_search_clients(self) -> None:
+        """Aquece o pool de busca em background: ctor + ``visitor-id``.
+
+        Tocar ``headers`` força o GET lazy de visitor-id do primeiro
+        request de cada cliente, então até a primeira busca do usuário já
+        nasce com TLS/visitor quentes (só o POST paga rede). Best-effort:
+        qualquer falha é engolida — quem paga o preço normal é a busca.
+        """
+        checked_out: list[tuple[YTMusic, threading.Lock | None]] = []
+        try:
+            # Checkout de todos antes de liberar qualquer um: liberar no
+            # meio do loop faria o próximo checkout re-encontrar o mesmo
+            # cliente livre e o pool aqueceria só 1 dos 3.
+            for _ in range(_SEARCH_POOL_SIZE):
+                checked_out.append(self._checkout_search_client())
+            for client, _lock in checked_out:
+                with contextlib.suppress(Exception):
+                    _ = client.headers
+        finally:
+            for _client, lock in checked_out:
+                if lock is not None:
+                    lock.release()
+
     def reset(self) -> None:
         """Descarta os clientes (todas as threads) para permitir reinicialização."""
         self._local.client = None
@@ -197,6 +263,8 @@ class YTMusicAPI:
         self._initialized = False
         with self._clients_lock:
             self._clients.clear()
+        with self._search_clients_lock:
+            self._search_clients.clear()
 
     def _require_client(self) -> YTMusic:
         """Cliente subjacente da thread atual — privado (não sai daqui)."""
@@ -216,6 +284,26 @@ class YTMusicAPI:
         if self._cache is None:
             self._cache = ResponseCache(settings.cache_dir / "api")
         return self._cache
+
+    def _search_with_client(
+        self,
+        query: str,
+        filtro: str,
+        limite: int,
+        context: str,
+        should_abort: Callable[[], bool] | None,
+    ) -> Any:
+        """Um filtro da busca com cliente em checkout exclusivo (A14)."""
+        client, lock = self._checkout_search_client()
+        try:
+            return self._call(
+                lambda: client.search(query, filter=filtro, limit=limite),
+                context=context,
+                should_abort=should_abort,
+            )
+        finally:
+            if lock is not None:
+                lock.release()
 
     def _call(
         self,
@@ -261,20 +349,21 @@ class YTMusicAPI:
             logger.debug("cache hit na busca")
             return SearchResult.from_payload(cached)
 
-        # A14: NÃO resolve o cliente na thread da UI — cada worker resolve o
-        # próprio dentro de ``_call``. Criar aqui um cliente extra só gastaria
-        # sessão/visitor id sem uso.
+        # A14: NÃO resolve o cliente na thread da UI — cada worker faz
+        # checkout de um cliente do pool (uso exclusivo) dentro de
+        # ``_search_with_client``. Cliente novo por request pagaria o GET
+        # de visitor-id + TLS a cada busca.
         context = f'busca "{query}"'
 
         pool = ThreadPoolExecutor(max_workers=3)
         futures = [
             pool.submit(
-                self._call,
-                lambda filtro=filtro, limite=limite: self._require_client().search(
-                    query, filter=filtro, limit=limite
-                ),
-                context=context,
-                should_abort=should_abort,
+                self._search_with_client,
+                query,
+                filtro,
+                limite,
+                context,
+                should_abort,
             )
             for filtro, limite in (
                 ("songs", songs_limit),
