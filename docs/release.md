@@ -237,8 +237,8 @@ Pin exato de uma tag anterior — mesmos comandos da seção *Updating and
 downgrading* do README:
 
 ```bash
-pipx install --force git+https://github.com/pr0sthetics/ytmusic-tui@v0.1.3
-pip install --user --force-reinstall git+https://github.com/pr0sthetics/ytmusic-tui@v0.1.3
+pipx install --force git+https://github.com/pr0sthetics/ytmusic-tui@v0.4.0
+pip install --user --force-reinstall git+https://github.com/pr0sthetics/ytmusic-tui@v0.4.0
 ```
 
 Um install pinado não é movido por `pipx upgrade`; para voltar ao topo,

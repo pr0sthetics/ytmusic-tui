@@ -21,7 +21,7 @@ It ships with **886 automated tests** (882 run offline by default) and real dail
 - 🔀 **Shuffle and repeat**: `s` toggles shuffle and `Shift+R` cycles repeat off → all → one; the player bar shows the active modes
 - 📻 **Automatic radio at the end of the queue**: when the last track ends (repeat off), playback continues with related popular tracks from YouTube Music's song radio; each track seeds the next, with session dedupe — no personalized home or generated playlist
 - 🔍 **Search** for songs (25), videos (20) and albums (15) in parallel, with type and year on albums (`💿 My Dear Melancholy, — The Weeknd  (EP, 2018)`)
-- 💿 **Album tab**: open an album from the search and see tracks, artist and year — `Enter` plays (with a continuous queue) and `A` downloads the whole album, **skipping tracks already downloaded**
+- 💿 **Album tab**: open an album from the search and see tracks, artist and year — `Enter` plays (with a continuous queue) and `a` downloads the whole album, **skipping tracks already downloaded**
 - 📥 **Download** via yt-dlp + ffmpeg: best stream available → MP3 320 kbps (or opus/m4a/flac), with ID3 tags and **embedded cover art**
 - 📚 **Local library** in SQLite (no cloud): downloaded tracks organized **by album** (plus a "standalone tracks" section), local likes and playback from the local file
 - 🎵 **Local playlists** in SQLite: create, rename and delete (with confirmation), add a track from the library or from the search results, or a whole album from the library, reorder and play **in order**
@@ -33,82 +33,82 @@ It ships with **886 automated tests** (882 run offline by default) and real dail
 
 ## 📸 Screenshots
 
-### Search — songs and albums in separate sections
+### Search — songs, videos and albums in separate sections
 
 ```text
- ⭘                                      YouTube Music TUI                                  04:43:20
-  🎵 Playlists  🔍 Busca    📚 Biblioteca    📥 Downloads    ⚙️ Config
-━━━━━━━━━━━━━━╸━━━━━━━━╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ytmusic-tui 0.5.0                                  Busca                                  F1 Ajuda
+  Playlists    Busca    Biblioteca    Downloads    Temas    Config
+━━━━━━━━━━━━━━╸━━━━━╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
- │  my dear melancholy                                                                            │
+ │ my dear melancholy                                                                             │
  └────────────────────────────────────────────────────────────────────────────────────────────────┘
-
- ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
- │                                                                                                │
- │  🎵 Músicas                                                                                    │
- │ ┌────────────────────────────────────────────────────────────────────────────────────────────┐ │
- │ │ I Was Never There — The Weeknd, Gesaffelstein  (4:02)                                      │ │
- │ │ Try Me — The Weeknd  (3:42)                                                                │ │
- │ │ my dear melancholy — msht  (2:16)                                                          │ │
- │ │ Wasted Times — The Weeknd  (3:41)                                                        ▆▆│ │
- │ │ Hurt You — The Weeknd, Gesaffelstein  (3:51)                                               │ │
- │ │ TMJ (Acoustic Version) — MOHXSIN  (2:22)                                                   │ │
- │ │ Privilege — The Weeknd  (2:51)                                                             │ │
- │ │ my dear melancholy (slowed) — msht  (2:33)                                                 │ │
- │ │ Rockstar without guitar (Remix) — MOHXSIN  (3:10)                                          │ │
- │ └────────────────────────────────────────────────────────────────────────────────────────────┘ │
- │  💿 Álbuns                                                                                     │
- │ ┌────────────────────────────────────────────────────────────────────────────────────────────┐ │
- │ │ 💿 My Dear Melancholy, — The Weeknd  (EP, 2018)                                            │ │
- │ │ 💿 my dear melancholy — msht  (EP, 2026)                                                   │ │
- │ └────────────────────────────────────────────────────────────────────────────────────────────┘ │
- │                                                                                                │
- └────────────────────────────────────────────────────────────────────────────────────────────────┘
-
+   Músicas
+   I Was Never There — The Weeknd, Gesaffelstein                                           4:02
+   Wasted Times — The Weeknd                                                               3:41
+   Try Me — The Weeknd                                                                     3:42
+   Privilege — The Weeknd                                                                  2:51
+   Wicked Games — The Weeknd                                                               5:24 ▁▁
+   Hurt You — The Weeknd, Gesaffelstein                                                    3:51
+   Call Out My Name — Jesse Vasquez                                                        3:30
+   Call out my name — Delia                                                                3:13
+   Call Out My Name (feat. PANE) — Maadrhino                                               3:54
+   Utheoneidreamof — YB Redencion                                                          2:32
+   Call Out My Name — DUORUSH                                                              4:17
+   Vídeos
+   After Hours — The Weeknd                                                                6:02
+   The Weeknd - My Dear Melancholy (Synthwave Oasis Version) | Side A — Synthwave Oasis | 29:24
+   Hurt You - The Weeknd 🎶 { SLOWED & REVERB } Album { My Dear Melancholy } — 𝙼𝚄𝚂𝙸𝙲 𝙸𝙻𝚈𝙰𝚂𝚂4:28 ▄▄
+   (FREE) THE WEEKND TYPE BEAT x MY DEAR MELANCHOLY – “SHAMELESS” | Prod. KATANOBEAT —     2:59
+   Cry For Me — The Weeknd                                                                 4:06
+   My Dear Melancholy, ~ The Weeknd — Siren                                                3:16
+   Is There Someone Else? (Official Video) — The Weeknd                                    4:15
+   Álbuns
+   My Dear Melancholy, — The Weeknd                                                    EP, 2018
+   my dear melancholy — msht                                                           EP, 2026 ▇▇
+   Beauty Behind The Madness — The Weeknd                                           Album, 2015
+   My Dear Melancholy — Chandler Joshua                                            Single, 2020
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-                                             ┌───┐ ┌───┐ ┌───┐            0:00   ━━━━━━━━━━━━━━━━━
-                                             │ ⏮ │ │ ⏯ │ │ ⏭ │
-                                             └───┘ └───┘ └───┘
+                            ⏮    ⏯    ⏭    0:00  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━    0:00  vol 50%
 ```
 
-### Album tab — `Enter` on a search result opens it here; `A` downloads the whole album
+### Album tab — `Enter` on a search result opens it here; `a` downloads the whole album
 
 ```text
- ⭘                                      YouTube Music TUI                                  04:43:21
-  🎵 Playlists  🔍 Busca    💿 My Dear Melancholy    📚 Biblioteca    📥 Downloads    ⚙️ Config
-━━━━━━━━━━━━━━━━━━━━━━━━━━╸━━━━━━━━━━━━━━━━━━━━━╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ytmusic-tui 0.5.0                           My Dear Melancholy                            F1 Ajuda
+  Playlists    Busca    My Dear Melancholy    Biblioteca    Downloads    Temas    Config
+━━━━━━━━━━━━━━━━━━━━━━━╸━━━━━━━━━━━━━━━━━━╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
- 💿 My Dear Melancholy, — The Weeknd · 2018 · 6 faixas
+ My Dear Melancholy, — The Weeknd · 2018 · 6 faixas
 
  ┌────────────────────────────┐
- │ ⬇ Baixar álbum inteiro (a) │
+ │ ⬇︎ Baixar álbum inteiro (a) │
  └────────────────────────────┘
 
- ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
- │ Call Out My Name — The Weeknd  (3:49)                                                          │
- │ Try Me — The Weeknd  (3:42)                                                                    │
- │ Wasted Times — The Weeknd  (3:41)                                                              │
- │ I Was Never There — The Weeknd, Gesaffelstein  (4:02)                                          │
- │ Hurt You — The Weeknd, Gesaffelstein  (3:51)                                                   │
- │ Privilege — The Weeknd  (2:51)                                                                 │
- │                                                                                                │
- │                                                                                                │
- │                                                                                                │
- │                                                                                                │
- │                                                                                                │
- │                                                                                                │
- │                                                                                                │
- │                                                                                                │
- │                                                                                                │
- │                                                                                                │
- │                                                                                                │
- └────────────────────────────────────────────────────────────────────────────────────────────────┘
+  Call Out My Name — The Weeknd                                                               3:49
+  Try Me — The Weeknd                                                                         3:42
+  Wasted Times — The Weeknd                                                                   3:41
+  I Was Never There — The Weeknd, Gesaffelstein                                               4:02
+  Hurt You — The Weeknd, Gesaffelstein                                                        3:51
+  Privilege — The Weeknd                                                                      2:51
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-                                             ┌───┐ ┌───┐ ┌───┐            0:00   ━━━━━━━━━━╺━━━━━━
-                                             │ ⏮ │ │ ⏯ │ │ ⏭ │
-                                             └───┘ └───┘ └───┘
+                            ⏮    ⏯    ⏭    0:00  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━    0:00  vol 50%
 ```
 
 *(Screenshots of the real app, with live API data; colors vary with your terminal theme.)*
@@ -143,9 +143,9 @@ Validated combinations (the exact Python dependency set used in CI is in [`uv.lo
 |---|---|---|
 | **Python** | 3.11–3.13 — the supported range (3.11 + 3.13 in CI; 3.12 validated locally with the full suite; 3.14 not validated yet) | `python3 --version` |
 | **mpv / libmpv** | mpv 0.40.0 with libmpv.so.2 (LMDE 7 / Debian 13) | `mpv --version \| head -n1` · `ldconfig -p \| grep libmpv` |
-| **ffmpeg** | 7.1.5 (Debian 13) | `ffmpeg -version \| head -n1` |
-| **yt-dlp** | floor `>=2024.1.0` in pyproject; 2026.8.19 in the author's environment | `yt-dlp --version` · in the venv: `python -c "import yt_dlp; print(yt_dlp.version.__version__)"` |
-| **ytmusicapi** | floor `>=1.8.0` in pyproject; 1.12.3 in the author's environment (checked at runtime on the ⚙️ Config tab, T10) | in the venv: `pip show ytmusicapi \| head -n2` |
+| **ffmpeg** | 7.1.6 (Debian 13) | `ffmpeg -version \| head -n1` |
+| **yt-dlp** | floor `>=2026.8.19` in pyproject (also the tested version) | `yt-dlp --version` · in the venv: `python -c "import yt_dlp; print(yt_dlp.version.__version__)"` |
+| **ytmusicapi** | floor `>=1.12` in pyproject; 1.12.3 tested in the author's environment (checked at runtime on the ⚙️ Config tab, T10) | in the venv: `pip show ytmusicapi \| head -n2` |
 
 **yt-dlp** changes often (YouTube keeps changing the rules of the game): keep it up to date — Dependabot already opens a weekly PR, and an update that breaks playback shows up in CI before the merge.
 
@@ -246,11 +246,11 @@ If pipx reports "already at latest version" but you want a fresh install from th
 pipx install --force git+https://github.com/pr0sthetics/ytmusic-tui
 ```
 
-**Downgrading — pin an exact version** (any tag, e.g. `v0.1.3`):
+**Downgrading — pin an exact version** (any tag, e.g. `v0.4.0`):
 
 ```bash
-pipx install --force git+https://github.com/pr0sthetics/ytmusic-tui@v0.1.3
-pip install --user --force-reinstall git+https://github.com/pr0sthetics/ytmusic-tui@v0.1.3
+pipx install --force git+https://github.com/pr0sthetics/ytmusic-tui@v0.4.0
+pip install --user --force-reinstall git+https://github.com/pr0sthetics/ytmusic-tui@v0.4.0
 ```
 
 Tags are listed at [pr0sthetics/ytmusic-tui/tags](https://github.com/pr0sthetics/ytmusic-tui/tags). A tag-pinned install stays pinned — `pipx upgrade` won't move it; to go back to the latest, reinstall without the tag (see *Updating*).
